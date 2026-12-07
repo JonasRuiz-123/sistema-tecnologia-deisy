@@ -86,6 +86,7 @@ try {
 
     $ticketId = (int) $db->lastInsertId();
 
+    audit_ticket($db, $ticketId, 'N/A', 'ABIERTO');
     audit_log($db, 'Registro de Ticket', 'Se registró la solicitud #' . $ticketId . ' en el área ' . $area . '.');
 
     flash('success', 'Solicitud #' . $ticketId . ' registrada correctamente. Un técnico del área la atenderá.');

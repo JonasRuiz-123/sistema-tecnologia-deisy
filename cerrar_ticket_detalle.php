@@ -37,6 +37,10 @@ $esJefe = is_jefe();
 $esAsignado = (int) ($ticket['especialista_id'] ?? 0) === (int) $user['id'];
 
 if (!$esJefe && !$esAsignado) {
+    if (normalize_status($ticket['estatus']) === 'ABIERTO' && empty($ticket['especialista_id'])) {
+        flash('warning', 'Primero debe aceptar el ticket #' . $idTicket . ' en la lista antes de cerrarlo.');
+        redirect('ver_tickets.php');
+    }
     abort(403, 'Solo el técnico asignado o el Jefe pueden cerrar este ticket.');
 }
 
@@ -69,6 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirmar_cierre'])) 
         $close->execute([':solucion' => $solucion, ':id' => $idTicket]);
 
         if ($close->rowCount() === 1) {
+            audit_ticket($db, $idTicket, normalize_status($ticket['estatus']), 'CERRADO');
             audit_log($db, 'Cierre de Ticket', 'Se cerró el ticket #' . $idTicket . '.');
             flash('success', 'Ticket #' . $idTicket . ' cerrado correctamente.');
         } else {
@@ -111,7 +116,7 @@ $estaCerrado = normalize_status($ticket['estatus']) === 'CERRADO';
 </head>
 <body>
     <header class="header-cintillo">
-        <img src="../img/logo3.png" alt="FONDAS">
+        <img src="img/logo3.png" alt="FONDAS">
     </header>
 
     <div class="main-content">

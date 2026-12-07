@@ -44,8 +44,8 @@ function calcularPeriodo($frecuencia) {
 }
 
 $frecuencia = isset($_GET['frecuencia']) ? $_GET['frecuencia'] : 'mensual';
-$desde = isset($_GET['desde']) && !empty($_GET['desde']) ? $_GET['desde'] : null;
-$hasta = isset($_GET['hasta']) && !empty($_GET['hasta']) ? $_GET['hasta'] : null;
+$desde = isset($_GET['desde']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $_GET['desde']) ? (string) $_GET['desde'] : null;
+$hasta = isset($_GET['hasta']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $_GET['hasta']) ? (string) $_GET['hasta'] : null;
 $especialista = isset($_GET['especialista']) ? $_GET['especialista'] : '';
 $estatus = isset($_GET['estatus']) ? $_GET['estatus'] : '';
 
@@ -153,52 +153,19 @@ $observaciones = [];
 $recomendaciones = [];
 $pendientes = [];
 $sin_asignar = [];
-
-foreach ($tickets as $ticket) {
-    $texto_normalizado = normalizarTexto($ticket['descripcion'] ?? '');
-    if (!empty($texto_normalizado)) {
-        $descripcion_map[$texto_normalizado][] = $ticket;
-    }
-    if (strtoupper($ticket['estatus']) !== 'CERRADO') {
-        $pendientes[] = $ticket;
-    }
-    if (empty($ticket['especialista'])) {
-        $sin_asignar[] = $ticket;
-    }
-
-    $clasificado = false;
-    foreach ($categorias_def as $nombre => $palabras) {
-        foreach ($palabras as $palabra) {
-            if ($palabra !== '' && mb_strpos($texto_normalizado, $palabra) !== false) {
-                $categorias[$nombre]['total']++;
-                if (count($categorias[$nombre]['ejemplos']) < 3) {
-                    $categorias[$nombre]['ejemplos'][] = $ticket['descripcion'];
-                }
-                $clasificado = true;
-                break 2;
-            }
-        }
-    }
-    if (!$clasificado) {
-        $categorias['Otros']['total']++;
-        if (count($categorias['Otros']['ejemplos']) < 3) {
-            $categorias['Otros']['ejemplos'][] = $ticket['descripcion'];
-        }
-    }
-}
-
 $duplicados = [];
 $tickets_sin_descripcion = 0;
 $sin_descripcion_ids = [];
+
 foreach ($tickets as $ticket) {
     $texto_normalizado = normalizarTexto($ticket['descripcion'] ?? '');
     if ($texto_normalizado === '') {
         $tickets_sin_descripcion++;
         $sin_descripcion_ids[] = $ticket['id'];
-    }
-    if (!empty($texto_normalizado)) {
+    } else {
         $descripcion_map[$texto_normalizado][] = $ticket;
     }
+
     if (strtoupper($ticket['estatus']) !== 'CERRADO') {
         $pendientes[] = $ticket;
     }
@@ -301,12 +268,11 @@ if (count($duplicados) > 0) {
     $recomendaciones[] = 'Estandarizar la gestión de tickets repetidos y mejorar el seguimiento de solicitudes duplicadas.';
 }
 
-$user_name = $_SESSION['nombre'] ?? 'Especialista';
-$user_rol = $_SESSION['rol'] ?? '';
+$user_name = (string) ($_SESSION['nombre'] ?? 'Especialista');
+$user_rol = (string) ($_SESSION['rol'] ?? '');
 
 if (stripos($user_rol, 'coordin') !== false || stripos($user_rol, 'gerente') !== false || stripos($user_rol, 'jefe') !== false) {
-    $user_name = 'ING. LUIS A. RAMÍREZ';
-    $usuario_titulo = 'GERENTE OFICINA DE TECNOLOGÍA DE LA INFORMACIÓN Y LA COMUNICACIÓN';
+    $usuario_titulo = 'JEFE / GERENTE OFICINA DE TECNOLOGÍA DE LA INFORMACIÓN Y LA COMUNICACIÓN';
 } else {
     $usuario_titulo = $user_rol;
 }

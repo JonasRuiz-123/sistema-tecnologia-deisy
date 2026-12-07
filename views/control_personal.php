@@ -234,10 +234,43 @@ function foto_especialista(array $row, string $raizApp): string
         </aside>
 
         <main class="col-md-9 p-4 p-lg-5">
-            <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4">
+            <?php if ($es_jefe): ?>
+            <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px;">
+                <div class="card-body py-3 px-4">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-5">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white border-end-0"><i class="fas fa-search text-success"></i></span>
+                                <input type="search" id="filtroTextoPersonal" class="form-control border-start-0" placeholder="Buscar por nombre, cédula o área...">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <select id="filtroRolPersonal" class="form-select form-select-sm">
+                                <option value="">Todos los roles</option>
+                                <option value="Jefe">Jefe</option>
+                                <option value="Tecnico">Técnico</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <select id="filtroEstadoPersonal" class="form-select form-select-sm">
+                                <option value="">Todos los estatus</option>
+                                <option value="Activo">En línea (Activo)</option>
+                                <option value="Ausente">Inactivo / Permiso / Reposo</option>
+                            </select>
+                        </div>
+                        <div class="col-md-1 text-end">
+                            <span class="badge bg-success-subtle text-success rounded-pill" id="contadorPersonal"><?php echo count($especialistas); ?></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4" id="gridPersonal">
                 <?php foreach ($especialistas as $row):
                     $id = (int) $row['id'];
                     $estado = $row['disponibilidad'] ?? 'Sin Registro';
+                    $estatusCuenta = (string) ($row['estatus_cuenta'] ?? 'Activo');
                     $area_raw = strtoupper($row['area_especifica'] ?? '');
                     $rol_fila = (string) ($row['rol'] ?? 'Tecnico');
 
@@ -250,14 +283,25 @@ function foto_especialista(array $row, string $raizApp): string
                     $color_estado = ($estado == 'Activo') ? '#28a745' : (($estado == 'Inactivo') ? '#dc3545' : '#ffc107');
                     $ruta_foto = foto_especialista($row, $raizApp);
                     $puede_gestionar = $es_jefe || $id === $id_logueado;
+                    $textoBusqueda = mb_strtolower(trim(($row['especialista'] ?? '') . ' ' . ($row['ci'] ?? '') . ' ' . ($row['area_especifica'] ?? '')), 'UTF-8');
                 ?>
-                <div class="col">
+                <div class="col tarjeta-especialista"
+                     data-search="<?php echo e($textoBusqueda); ?>"
+                     data-rol="<?php echo e($rol_fila); ?>"
+                     data-estado="<?php echo $estado === 'Activo' ? 'Activo' : 'Ausente'; ?>">
                     <div class="card h-100 user-card shadow-sm <?php echo $clase_area; ?>">
                         <div class="card-body text-center p-4">
                             <div class="d-flex justify-content-between align-items-start mb-2">
-                                <span class="badge <?php echo $rol_fila === 'Jefe' ? 'bg-warning text-dark' : 'bg-light text-secondary border'; ?>">
-                                    <?php echo e($rol_fila); ?>
-                                </span>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <span class="badge <?php echo $rol_fila === 'Jefe' ? 'bg-warning text-dark' : 'bg-light text-secondary border'; ?>">
+                                        <?php echo e($rol_fila); ?>
+                                    </span>
+                                    <?php if ($estatusCuenta !== 'Activo'): ?>
+                                        <span class="badge <?php echo $estatusCuenta === 'Bloqueado' ? 'bg-danger' : 'bg-secondary'; ?>">
+                                            Cuenta <?php echo e($estatusCuenta); ?>
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
                                 <span class="text-end">
                                     <span class="status-dot" style="background-color: <?php echo $color_estado; ?>;"></span>
                                     <small class="fw-bold text-muted"><?php echo e($estado); ?></small>
@@ -274,6 +318,12 @@ function foto_especialista(array $row, string $raizApp): string
 
                             <h5 class="fw-bold text-dark mb-1"><?php echo e($row['especialista']); ?></h5>
                             <p class="badge bg-light text-secondary border mb-2"><?php echo e($row['area_especifica']); ?></p>
+                            <?php if ($es_jefe && !empty($row['ci'])): ?>
+                                <div class="small text-muted mb-2">
+                                    <span class="me-2"><strong>CI:</strong> <?php echo e($row['ci']); ?></span>
+                                    <span><strong>ID:</strong> #<?php echo $id; ?></span>
+                                </div>
+                            <?php endif; ?>
 
                             <div class="small text-muted mb-3" style="min-height: 42px;">
                                 <?php if (!empty($row['celular'])): ?>
@@ -382,12 +432,16 @@ function foto_especialista(array $row, string $raizApp): string
                             <label class="form-label fw-bold small">Contraseña *</label>
                             <div class="input-group">
                                 <input type="password" name="password" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
+                                <button class="btn btn-outline-secondary" type="button" data-toggle-clave title="Mostrar u ocultar contraseña"><i class="fas fa-eye"></i></button>
                                 <button class="btn btn-outline-secondary" type="button" data-generar-clave="crear">Generar</button>
                             </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold small">Confirmar contraseña *</label>
-                            <input type="password" name="password_conf" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Repita la contraseña">
+                            <div class="input-group">
+                                <input type="password" name="password_conf" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Repita la contraseña">
+                                <button class="btn btn-outline-secondary" type="button" data-toggle-clave title="Mostrar u ocultar contraseña"><i class="fas fa-eye"></i></button>
+                            </div>
                         </div>
                     </div>
 
@@ -595,6 +649,12 @@ function foto_especialista(array $row, string $raizApp): string
                             <label class="form-label fw-bold small">Cambiar fotografía</label>
                             <input type="file" name="foto" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp" data-preview="preview<?php echo $id; ?>" data-empty="sinPreview<?php echo $id; ?>">
                             <div class="form-text">Deje vacío para conservar la actual.</div>
+                            <?php if ($fotoActual !== ''): ?>
+                                <div class="form-check form-check-inline mt-2">
+                                    <input class="form-check-input" type="checkbox" name="quitar_foto" value="1" id="quitarFoto<?php echo $id; ?>">
+                                    <label class="form-check-label small text-danger" for="quitarFoto<?php echo $id; ?>">Quitar fotografía actual</label>
+                                </div>
+                            <?php endif; ?>
                         </div>
 
                         <div class="col-md-8">
@@ -631,6 +691,7 @@ function foto_especialista(array $row, string $raizApp): string
                                     <select name="estatus_cuenta" class="form-select" required>
                                         <option value="Activo" <?php echo ($row['estatus_cuenta'] ?? '') === 'Activo' ? 'selected' : ''; ?>>Activa</option>
                                         <option value="Inactivo" <?php echo ($row['estatus_cuenta'] ?? '') === 'Inactivo' ? 'selected' : ''; ?>>Inactiva</option>
+                                        <option value="Pendiente" <?php echo ($row['estatus_cuenta'] ?? '') === 'Pendiente' ? 'selected' : ''; ?>>Pendiente</option>
                                         <option value="Bloqueado" <?php echo ($row['estatus_cuenta'] ?? '') === 'Bloqueado' ? 'selected' : ''; ?>>Bloqueada</option>
                                     </select>
                                 </div>
@@ -646,12 +707,16 @@ function foto_especialista(array $row, string $raizApp): string
                             <label class="form-label fw-bold small">Nueva contraseña</label>
                             <div class="input-group">
                                 <input type="password" name="password" class="form-control" minlength="8" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
+                                <button class="btn btn-outline-secondary" type="button" data-toggle-clave title="Mostrar u ocultar contraseña"><i class="fas fa-eye"></i></button>
                                 <button class="btn btn-outline-secondary" type="button" data-generar-clave="editar<?php echo $id; ?>">Generar</button>
                             </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold small">Confirmar nueva contraseña</label>
-                            <input type="password" name="password_conf" class="form-control" minlength="8" autocomplete="new-password" placeholder="Repita la contraseña">
+                            <div class="input-group">
+                                <input type="password" name="password_conf" class="form-control" minlength="8" autocomplete="new-password" placeholder="Repita la contraseña">
+                                <button class="btn btn-outline-secondary" type="button" data-toggle-clave title="Mostrar u ocultar contraseña"><i class="fas fa-eye"></i></button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -708,7 +773,24 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // Generar contraseña segura.
+    // Mostrar / ocultar contraseña.
+    document.querySelectorAll('[data-toggle-clave]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const group = btn.closest('.input-group');
+            const input = group ? group.querySelector('input') : null;
+            const icon = btn.querySelector('i');
+            if (!input) return;
+            if (input.type === 'password') {
+                input.type = 'text';
+                if (icon) icon.className = 'fas fa-eye-slash';
+            } else {
+                input.type = 'password';
+                if (icon) icon.className = 'fas fa-eye';
+            }
+        });
+    });
+
+    // Generar contraseña segura y mostrarla al Jefe para que pueda anotarla o copiarla.
     document.querySelectorAll('[data-generar-clave]').forEach(function (btn) {
         btn.addEventListener('click', function () {
             const form = btn.closest('form');
@@ -732,8 +814,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const p1 = form.querySelector('input[name="password"]');
             const p2 = form.querySelector('input[name="password_conf"]');
-            if (p1) p1.value = clave;
-            if (p2) p2.value = clave;
+            [p1, p2].forEach(function (inp) {
+                if (!inp) return;
+                inp.value = clave;
+                inp.type = 'text';
+                const icon = inp.closest('.input-group')?.querySelector('[data-toggle-clave] i');
+                if (icon) icon.className = 'fas fa-eye-slash';
+            });
 
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(clave).catch(function () {});
@@ -742,6 +829,35 @@ document.addEventListener('DOMContentLoaded', function () {
             btn.textContent = 'Copiada';
             setTimeout(function () { btn.textContent = 'Generar'; }, 1800);
         });
+    });
+
+    // Filtro en vivo de especialistas (solo Jefe).
+    const filtroTexto = document.getElementById('filtroTextoPersonal');
+    const filtroRol = document.getElementById('filtroRolPersonal');
+    const filtroEstado = document.getElementById('filtroEstadoPersonal');
+    const contadorPersonal = document.getElementById('contadorPersonal');
+
+    function aplicarFiltrosPersonal() {
+        const q = (filtroTexto ? filtroTexto.value : '').trim().toLowerCase();
+        const rol = filtroRol ? filtroRol.value : '';
+        const est = filtroEstado ? filtroEstado.value : '';
+        let visibles = 0;
+
+        document.querySelectorAll('.tarjeta-especialista').forEach(function (card) {
+            const matchQ = !q || (card.dataset.search || '').includes(q);
+            const matchRol = !rol || card.dataset.rol === rol;
+            const matchEst = !est || card.dataset.estado === est;
+            const show = matchQ && matchRol && matchEst;
+            card.style.display = show ? '' : 'none';
+            if (show) visibles++;
+        });
+
+        if (contadorPersonal) contadorPersonal.textContent = String(visibles);
+    }
+
+    [filtroTexto, filtroRol, filtroEstado].forEach(function (el) {
+        if (el) el.addEventListener('input', aplicarFiltrosPersonal);
+        if (el && el.tagName === 'SELECT') el.addEventListener('change', aplicarFiltrosPersonal);
     });
 });
 </script>

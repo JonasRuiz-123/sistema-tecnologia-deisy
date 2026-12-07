@@ -162,6 +162,28 @@ if (is_logged_in()) {
         }
         .links a:hover { text-decoration: underline; }
 
+        .password-wrap {
+            position: relative;
+            margin: 10px 0;
+        }
+        .password-wrap input {
+            margin: 0;
+            padding-right: 42px;
+        }
+        .toggle-pass-btn {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: #666;
+            cursor: pointer;
+            font-size: 15px;
+            padding: 4px;
+        }
+        .toggle-pass-btn:hover { color: #2e7d32; }
+
         /* Botón de Ayuda Flotante */
         .help-btn {
             position: fixed;
@@ -240,14 +262,20 @@ if (is_logged_in()) {
                         <option value="J">J</option>
                     </select>
                     <input type="text" name="ci" placeholder="Cédula"
-                           inputmode="numeric" maxlength="8"
-                           pattern="[0-9]{1,8}"
-                           title="Ingrese solo números (máximo 8 dígitos)"
-                           oninput="this.value = this.value.replace(/\D/g, '').slice(0, 8);"
+                           inputmode="numeric" maxlength="15"
+                           pattern="[0-9]{5,15}"
+                           title="Ingrese solo números (entre 5 y 15 dígitos)"
+                           oninput="this.value = this.value.replace(/\D/g, '').slice(0, 15);"
                            required>
                 </div>
 
-                <input type="password" name="password" placeholder="Contraseña" required>
+                <div class="password-wrap">
+                    <input type="password" id="loginPassword" name="password" placeholder="Contraseña" required>
+                    <button type="button" class="toggle-pass-btn" aria-label="Mostrar u ocultar contraseña"
+                            onclick="var p=document.getElementById('loginPassword'); var i=this.querySelector('i'); if(p.type==='password'){p.type='text';i.className='fas fa-eye-slash';}else{p.type='password';i.className='fas fa-eye';}">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                </div>
 
                 <div class="links">
                     <a href="gestion_clave.php" style="color: #0d6efd;">¿Olvidó su contraseña?</a>

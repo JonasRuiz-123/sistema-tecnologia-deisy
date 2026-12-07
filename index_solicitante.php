@@ -205,6 +205,11 @@ $nombre_usuario = (string) ($user['nombre'] ?? 'Usuario');
         </div>
 
         <div class="container">
+            <?php foreach (flashes() as $flash): ?>
+                <div style="margin: 0 auto 20px; max-width: 900px; width: 100%; padding: 12px 16px; border-radius: 8px; font-weight: bold; background: <?php echo ($flash['type'] ?? '') === 'success' ? '#d1e7dd' : (($flash['type'] ?? '') === 'warning' ? '#fff3cd' : '#f8d7da'); ?>; color: <?php echo ($flash['type'] ?? '') === 'success' ? '#0f5132' : (($flash['type'] ?? '') === 'warning' ? '#664d03' : '#842029'); ?>; border: 1px solid <?php echo ($flash['type'] ?? '') === 'success' ? '#badbcc' : (($flash['type'] ?? '') === 'warning' ? '#ffecb5' : '#f5c2c7'); ?>;">
+                    <?php echo e($flash['message']); ?>
+                </div>
+            <?php endforeach; ?>
             <h2 class="panel-title">Panel de Control - Solicitante</h2>
 
             <main>

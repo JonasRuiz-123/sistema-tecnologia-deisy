@@ -66,7 +66,6 @@ $logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
             padding: 0;
             border-radius: 0;
             text-align: center;
-            text-align: center;
         }
 
         .cintillo {
@@ -748,6 +747,9 @@ $logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
                 "ordering": false
             });
 
+            $('#dt-custom-search').on('input', function () {
+                table.search(this.value).draw();
+            });
             $('#dt-custom-search').on('keypress', function (e) {
                 if (e.which == 13) { table.search(this.value).draw(); }
             });
@@ -874,6 +876,9 @@ $logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
                 "ordering": false
             });
 
+            $('#dt-gen-search').on('input', function () {
+                tableGen.search(this.value).draw();
+            });
             $('#dt-gen-search').on('keypress', function (e) {
                 if (e.which == 13) { tableGen.search(this.value).draw(); }
             });

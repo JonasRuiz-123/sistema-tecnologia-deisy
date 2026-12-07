@@ -8,7 +8,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 if (!rate_limit_hit('login', 10, 60)) {
     flash('danger', 'Demasiados intentos. Espere un minuto antes de volver a intentar.');
-    redirect('login.php?error=clave_incorrecta');
+    redirect('login.php');
 }
 
 verify_csrf();
@@ -22,7 +22,7 @@ try {
 
     if ($ci === '' || $password === '') {
         flash('danger', 'Debe indicar cédula y contraseña.');
-        redirect('login.php?error=clave_incorrecta');
+        redirect('login.php');
     }
 
     $stmt = $db->prepare(
@@ -42,7 +42,7 @@ try {
     if (!$staff && !$requester) {
         audit_log($db, 'Login Fallido', 'Intento de acceso con cédula no registrada.', $ci, client_ip());
         flash('danger', 'Cédula o contraseña incorrecta.');
-        redirect('login.php?error=clave_incorrecta');
+        redirect('login.php');
     }
 
     $account = $staff ?: $requester;
@@ -63,13 +63,13 @@ try {
     if ($locked) {
         audit_log($db, 'Login Bloqueado', 'Cuenta bloqueada temporalmente por intentos fallidos.', $displayName, client_ip());
         flash('danger', 'Cuenta bloqueada temporalmente. Intente de nuevo en ' . LOGIN_LOCK_MINUTES . ' minutos.');
-        redirect('login.php?error=bloqueado');
+        redirect('login.php');
     }
 
     if (($account['estatus_cuenta'] ?? '') !== 'Activo') {
         audit_log($db, 'Login Fallido', 'Cuenta inactiva o pendiente.', $displayName, client_ip());
         flash('danger', 'La cuenta no está activa. Contacte a la oficina de tecnología.');
-        redirect('login.php?error=clave_incorrecta');
+        redirect('login.php');
     }
 
     $hash = (string) ($account['password'] ?? '');
@@ -83,7 +83,7 @@ try {
 
         audit_log($db, 'Login Fallido', 'Contraseña incorrecta.', $displayName, client_ip());
         flash('danger', 'Cédula o contraseña incorrecta.');
-        redirect('login.php?error=clave_incorrecta');
+        redirect('login.php');
     }
 
     // Éxito: limpiar intentos y regenerar sesión.
@@ -117,5 +117,5 @@ try {
 } catch (Throwable $exception) {
     app_log('Error en validar_login', ['error' => $exception->getMessage()]);
     flash('danger', 'No se pudo procesar el inicio de sesión. Intente de nuevo.');
-    redirect('login.php?error=clave_incorrecta');
+    redirect('login.php');
 }

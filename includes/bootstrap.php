@@ -379,6 +379,52 @@ if (!function_exists('audit_log')) {
     }
 }
 
+if (!function_exists('audit_ticket')) {
+    /**
+     * Registra trazabilidad de cambios de estado de un ticket en auditoria_solicitudes.
+     */
+    function audit_ticket(
+        PDO $db,
+        int $ticketId,
+        ?string $estatusAnterior,
+        string $estatusNuevo,
+        ?array $actor = null
+    ): void {
+        try {
+            $user = $actor ?? current_user() ?? [];
+            $nombre = (string) ($user['nombre'] ?? 'Sistema');
+            $ci = (string) ($user['ci'] ?? 'N/A');
+            $rol = (string) ($user['rol'] ?? 'Sistema');
+            $ip = client_ip();
+            $ua = mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? 'Navegador'), 0, 500);
+
+            $stmt = $db->prepare(
+                'INSERT INTO auditoria_solicitudes
+                    (id_solicitud, estatus_anterior, estatus_nuevo, usuario_que_cambio,
+                     cedula_usuario, rol_usuario, direccion_ip, user_agent)
+                 VALUES
+                    (:id_solicitud, :estatus_anterior, :estatus_nuevo, :usuario,
+                     :cedula, :rol, :ip, :ua)'
+            );
+            $stmt->execute([
+                ':id_solicitud' => $ticketId,
+                ':estatus_anterior' => $estatusAnterior ?? 'N/A',
+                ':estatus_nuevo' => $estatusNuevo,
+                ':usuario' => $nombre,
+                ':cedula' => $ci !== '' ? $ci : 'N/A',
+                ':rol' => $rol !== '' ? $rol : 'Sistema',
+                ':ip' => $ip,
+                ':ua' => $ua,
+            ]);
+        } catch (Throwable $exception) {
+            app_log('No se pudo registrar auditoría de ticket', [
+                'ticket_id' => $ticketId,
+                'error' => $exception->getMessage(),
+            ]);
+        }
+    }
+}
+
 if (!function_exists('json_response')) {
     function json_response(array $payload, int $status = 200): never
     {

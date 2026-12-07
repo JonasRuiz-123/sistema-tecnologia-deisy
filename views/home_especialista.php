@@ -35,10 +35,11 @@ $esJefeSesion = is_jefe();
     <style>
         /* Estilos originales preservados */
         html, body {
-            height: 100%;
+            min-height: 100%;
             margin: 0;
             padding: 0;
-            overflow: hidden; 
+            overflow-x: hidden;
+            overflow-y: auto;
         }
 
         body {
@@ -97,8 +98,6 @@ $esJefeSesion = is_jefe();
             align-items: center;
             font-size: 0.95rem;
             max-height: 140px;
-            object-fit: contain;
-            display: block;
             margin: 0 auto;
         }
 
@@ -240,7 +239,12 @@ $esJefeSesion = is_jefe();
         </div>
 
         <div class="container">
-            <h2 class="panel-title">PANEL DE CONTROL <?php echo htmlspecialchars(strtoupper($titulo_dinamico)); ?></h2>
+            <?php foreach (flashes() as $flash): ?>
+                <div style="margin: 0 auto 20px; max-width: 900px; width: 100%; padding: 12px 16px; border-radius: 8px; font-weight: bold; background: <?php echo ($flash['type'] ?? '') === 'success' ? '#d1e7dd' : (($flash['type'] ?? '') === 'warning' ? '#fff3cd' : '#f8d7da'); ?>; color: <?php echo ($flash['type'] ?? '') === 'success' ? '#0f5132' : (($flash['type'] ?? '') === 'warning' ? '#664d03' : '#842029'); ?>; border: 1px solid <?php echo ($flash['type'] ?? '') === 'success' ? '#badbcc' : (($flash['type'] ?? '') === 'warning' ? '#ffecb5' : '#f5c2c7'); ?>;">
+                    <?php echo e($flash['message']); ?>
+                </div>
+            <?php endforeach; ?>
+            <h2 class="panel-title">PANEL DE CONTROL <?php echo e(mb_strtoupper($titulo_dinamico, 'UTF-8')); ?></h2>
 
             <main>
                 <div class="icon-container">
@@ -320,7 +324,7 @@ $esJefeSesion = is_jefe();
             var btnOpenTickets = document.getElementById('btnOpenTickets');
             var btnEnableNotifications = document.getElementById('btnEnableNotifications');
             var audioNotify = document.getElementById('audioNotify');
-            var lastOpenCount = 0;
+            var lastOpenCount = null;
 
             function hasNotificationSupport() {
                 return typeof Notification !== 'undefined' && 'Notification' in window;
@@ -441,7 +445,7 @@ $esJefeSesion = is_jefe();
                 .then(function(data) {
                     if (data && typeof data.open === 'number') {
                         var currentOpen = data.open;
-                        if (lastOpenCount === 0) {
+                        if (lastOpenCount === null) {
                             lastOpenCount = currentOpen;
                             return;
                         }

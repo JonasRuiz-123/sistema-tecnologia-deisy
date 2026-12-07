@@ -34,6 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aceptar_id'])) {
         $update->execute([':esp' => (int) $user['id'], ':id' => $idTicket]);
 
         if ($update->rowCount() === 1) {
+            audit_ticket($db, $idTicket, 'ABIERTO', 'EN PROCESO');
             audit_log($db, 'Ticket Aceptado', 'El técnico aceptó el ticket #' . $idTicket . '.');
             flash('success', 'Ticket #' . $idTicket . ' aceptado. Ahora está en proceso bajo su responsabilidad.');
         } else {
@@ -63,12 +64,15 @@ if ($esSolicitante) {
     $info_perfil = "ÁREA: " . ($row['area_especifica'] ?? 'No definida');
 }
 
-// 2. CONSULTA SQL (Trae Tipo y Marca correctamente)
+// 2. CONSULTA SQL (Trae Tipo, Marca y Área)
 $sql = "SELECT 
             s.id, 
+            s.area_problema,
             s.descripcion, 
+            s.solucion,
             s.estatus, 
             s.fechainicial, 
+            s.especialista_id,
             t.tipo AS tipo_equipo, 
             m.marca AS marca_equipo, 
             e.especialista AS tecnico,
@@ -105,29 +109,6 @@ if (!$esSolicitante) {
     <meta charset="UTF-8">
     <title>Gestión de Tickets - FONDAS</title>
     <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; margin: 0; padding: 20px; }
-        .wrapper { max-width: 1350px; margin: auto; }
-        .cintillo-container { background: white; padding: 10px; border-radius: 10px 10px 0 0; text-align: center; border-bottom: 4px solid #2e7d32; }
-        .cintillo { max-width: 100%; height: auto; }
-        .container { background: white; padding: 25px; border-radius: 0 0 10px 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
-        .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-        h2 { color: #1b5e20; margin: 0; font-size: 24px; }
-        .user-info { background: #f1f8e9; padding: 10px 15px; border-radius: 5px; border-left: 5px solid #2e7d32; font-size: 0.9em; margin-top: 10px; display: inline-block; }
-        table { width: 100%; border-collapse: collapse; margin-top: 15px; background: white; }
-        th { background-color: #2e7d32; color: white; padding: 12px; text-align: left; font-size: 0.85em; text-transform: uppercase; }
-        td { padding: 12px; border-bottom: 1px solid #eee; vertical-align: middle; }
-        .status-pill { padding: 4px 12px; border-radius: 15px; font-weight: bold; font-size: 11px; text-transform: uppercase; border: 1px solid; display: inline-block; min-width: 90px; text-align: center; }
-        .abierto { background: #fffde7; color: #fbc02d; border-color: #fbc02d; }
-        .proceso { background: #e1f5fe; color: #0288d1; border-color: #0288d1; }
-        .urgente { background: #ffebee; color: #d32f2f; border-color: #d32f2f; }
-        .cerrado { background: #f5f5f5; color: #9e9e9e; border-color: #bdbdbd; }
-        .btn-aceptar { background: #0288d1; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 11px; margin-top: 5px; font-weight: bold; }
-        .btn-regresar { background: linear-gradient(135deg, #2e7d32, #27ae60); color: white; text-decoration: none; padding: 12px 22px; border-radius: 10px; font-weight: bold; display: inline-flex; align-items: center; gap: 8px; font-size: 0.95rem; box-shadow: 0 8px 16px rgba(46,125,50,0.15); transition: transform 0.18s ease, background 0.18s ease; border: 1px solid #1b5e20; }
-        .btn-regresar:hover { background: linear-gradient(135deg, #23903a, #1d7d31); transform: translateY(-2px); }
-        .nombre-solicitante { color: #2e7d32; font-weight: bold; display: block; }
-        .info-secundaria { color: #777; font-size: 0.82em; display: block; margin-top: 3px; }
-        .link-id { color: #0288d1; font-weight: bold; text-decoration: none; border: 1px solid #0288d1; padding: 3px 10px; border-radius: 4px; display: inline-block; }
-        
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background-color: #f4f7f6;
@@ -144,7 +125,6 @@ if (!$esSolicitante) {
             background: white;
             padding: 0;
             border-radius: 0;
-            text-align: center;
             text-align: center;
         }
 
@@ -508,26 +488,35 @@ if (!$esSolicitante) {
                                 $clase = 'urgente';
                                 $texto = "URGENTE (" . $horas_pasadas . "H)";
                             }
+                            $puedeCerrar = is_jefe() || ((int) ($t['especialista_id'] ?? 0) === (int) $user['id']);
                         ?>
                         <tr>
                             <td>
-                                <!-- LÓGICA DE ENLACE SOLO PARA ESPECIALISTAS -->
-                                <?php if (!$esSolicitante): ?>
-                                    <a href="cerrar_ticket_detalle.php?id=<?php echo $t['id']; ?>" class="link-id">
-                                        #<?php echo $t['id']; ?>
+                                <!-- LÓGICA DE ENLACE PARA ESPECIALISTA ASIGNADO O JEFE -->
+                                <?php if ($esStaff && $puedeCerrar): ?>
+                                    <a href="cerrar_ticket_detalle.php?id=<?php echo (int) $t['id']; ?>" class="link-id" title="Ver o cerrar ticket">
+                                        #<?php echo (int) $t['id']; ?>
                                     </a>
                                 <?php else: ?>
                                     <span class="link-id" style="border-color: #ccc; color: #666; cursor: default;">
-                                        #<?php echo $t['id']; ?>
+                                        #<?php echo (int) $t['id']; ?>
                                     </span>
                                 <?php endif; ?>
                             </td>
                             <td>
                                 <strong><?php echo htmlspecialchars($t['descripcion']); ?></strong>
                                 <span class="info-secundaria">
+                                    <?php if (!empty($t['area_problema'])): ?>
+                                        Área: <?php echo htmlspecialchars($t['area_problema']); ?> |
+                                    <?php endif; ?>
                                     Equipo: <?php echo htmlspecialchars($t['tipo_equipo'] ?? 'No indicado'); ?> 
                                     | Marca: <?php echo htmlspecialchars($t['marca_equipo'] ?? 'No registrada'); ?>
                                 </span>
+                                <?php if ($estatus_raw === 'CERRADO' && !empty($t['solucion'])): ?>
+                                    <span class="info-secundaria" style="color: #1b5e20;">
+                                        <strong>Solución:</strong> <?php echo htmlspecialchars($t['solucion']); ?>
+                                    </span>
+                                <?php endif; ?>
                             </td>
                             <?php if (!$esSolicitante): ?>
                                 <td>
@@ -544,6 +533,10 @@ if (!$esSolicitante) {
                                         <input type="hidden" name="aceptar_id" value="<?php echo (int) $t['id']; ?>">
                                         <button type="submit" class="btn-aceptar">ACEPTAR</button>
                                     </form>
+                                <?php elseif ($esStaff && $puedeCerrar && $estatus_raw !== 'CERRADO'): ?>
+                                    <div style="margin-top:5px;">
+                                        <a href="cerrar_ticket_detalle.php?id=<?php echo (int) $t['id']; ?>" class="btn-aceptar" style="background:#2e7d32; text-decoration:none; display:inline-block;">CERRAR</a>
+                                    </div>
                                 <?php endif; ?>
                             </td>
                             <td data-fecha="<?php echo date('Y-m-d', strtotime($t['fechainicial'])); ?>" style="font-size: 0.85em; color: #666;"><?php echo date('d/m/Y h:i A', strtotime($t['fechainicial'])); ?></td>
@@ -615,7 +608,10 @@ if (!$esSolicitante) {
             // La forma más limpia es usar la API:
             $('#custom-dt-search').html('<div class="dataTables_filter search-box-wrapper"><input type="search" id="dt-custom-search" placeholder="Buscar ticket, falla o técnico..." aria-controls="tablaTickets"><button id="btn-custom-search" class="btn-search">Buscar</button></div>');
             
-            // Búsqueda unificada: se activa al presionar Enter en el input
+            // Búsqueda unificada: en vivo y al presionar Enter en el input
+            $('#dt-custom-search').on('input', function () {
+                table.search(this.value).draw();
+            });
             $('#dt-custom-search').on('keypress', function (e) {
                 if (e.which == 13) {
                     table.search(this.value).draw();

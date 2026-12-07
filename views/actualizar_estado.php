@@ -49,6 +49,11 @@ if (($fechaDesde !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDesde))
     redirect('control_personal.php');
 }
 
+if ($fechaDesde !== '' && $fechaHasta !== '' && $fechaHasta < $fechaDesde) {
+    flash('danger', 'La fecha "Hasta" no puede ser anterior a la fecha "Desde".');
+    redirect('control_personal.php');
+}
+
 $db = (new Database())->getConnection();
 
 try {

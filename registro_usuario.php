@@ -243,7 +243,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     <form id="formRegistro" onsubmit="registrarUsuario(event)">
         <label class="form-label fw-bold">Cédula de Identidad</label>
         <div class="input-group mb-3">
-            <input type="number" id="cedula" class="form-control" placeholder="Ej: 12345678" required>
+            <input type="text" id="cedula" class="form-control" inputmode="numeric" maxlength="15" pattern="[0-9]{5,15}" oninput="this.value = this.value.replace(/\D/g, '').slice(0, 15);" placeholder="Ej: 12345678" required>
             <button class="btn btn-outline-secondary" type="button" id="btnCNE" onclick="consultarCNE()" title="Verificar datos">
                 <span class="spinner-border spinner-border-sm me-1" id="spinnerCNE"></span>
                 <i class="bi bi-search"></i>
@@ -252,7 +252,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         <div class="mb-3">
             <label class="form-label fw-bold">Extensión Telefónica</label>
-            <input type="number" id="extension" class="form-control" placeholder="Ej: 5006" required>
+            <input type="text" id="extension" class="form-control" inputmode="numeric" maxlength="10" oninput="this.value = this.value.replace(/\D/g, '').slice(0, 10);" placeholder="Ej: 5006" required>
             <div class="form-text text-white small">Dato de validación asignado por la oficina de tecnología.</div>
         </div>
 
@@ -269,11 +269,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         <div class="row">
             <div class="col-6 mb-3">
                 <label class="form-label fw-bold">Contraseña</label>
-                <input type="password" id="password" class="form-control" required>
+                <input type="password" id="password" class="form-control" minlength="8" placeholder="Mín. 8 caracteres" required>
             </div>
             <div class="col-6 mb-3">
                 <label class="form-label fw-bold">Confirmar</label>
-                <input type="password" id="password_conf" class="form-control" required>
+                <input type="password" id="password_conf" class="form-control" minlength="8" placeholder="Repita la clave" required>
             </div>
         </div>
 

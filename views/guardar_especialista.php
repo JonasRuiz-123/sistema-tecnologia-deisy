@@ -107,6 +107,7 @@ try {
     $area = post_value('area_especifica') ?: 'General';
     $rol = post_value('rol');
     $estatus = post_value('estatus_cuenta') ?: 'Activo';
+    $quitarFoto = post_value('quitar_foto') === '1';
     $password = (string) ($_POST['password'] ?? '');
     $passwordConf = (string) ($_POST['password_conf'] ?? '');
 
@@ -270,16 +271,19 @@ try {
         if ($fotoNueva !== '') {
             $sets[] = 'foto = :foto';
             $params[':foto'] = $fotoNueva;
+        } elseif ($quitarFoto) {
+            $sets[] = 'foto = NULL';
         }
 
         if ($password !== '') {
             $sets[] = 'password = :password';
-            $sets[] = 'intentos_fallidos = 0';
-            $sets[] = 'ultimo_intento_fallido = NULL';
             $params[':password'] = password_hash($password, PASSWORD_DEFAULT);
         }
 
-        if ($estatus !== 'Activo') {
+        if ($estatus === 'Activo') {
+            $sets[] = 'intentos_fallidos = 0';
+            $sets[] = 'ultimo_intento_fallido = NULL';
+        } else {
             $sets[] = "disponibilidad = 'Inactivo'";
             $sets[] = "estado_asistencia = 'Inactivo'";
         }
@@ -290,8 +294,13 @@ try {
 
     $db->commit();
 
-    if ($accion === 'editar' && $fotoNueva !== '' && !empty($actual['foto'])) {
+    if ($accion === 'editar' && ($fotoNueva !== '' || $quitarFoto) && !empty($actual['foto'])) {
         eliminar_foto_anterior((string) $actual['foto']);
+    }
+
+    if ($accion === 'editar' && $id === $idUsuarioActual) {
+        $_SESSION['nombre'] = $nombre;
+        $_SESSION['ci'] = $ci;
     }
 
     audit_log(

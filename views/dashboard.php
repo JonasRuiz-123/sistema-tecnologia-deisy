@@ -11,8 +11,11 @@ if (!is_jefe()) {
 $db = (new Database())->getConnection();
 
 // 3. CAPTURA DE FILTROS AVANZADOS
-$fecha_desde = isset($_GET['desde']) && !empty($_GET['desde']) ? $_GET['desde'] : date('Y-m-01'); // Por defecto, inicio de mes
-$fecha_hasta = isset($_GET['hasta']) && !empty($_GET['hasta']) ? $_GET['hasta'] : date('Y-m-t'); // Por defecto, fin de mes
+$fecha_desde = (isset($_GET['desde']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $_GET['desde'])) ? (string) $_GET['desde'] : date('Y-m-01');
+$fecha_hasta = (isset($_GET['hasta']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $_GET['hasta'])) ? (string) $_GET['hasta'] : date('Y-m-t');
+if ($fecha_hasta < $fecha_desde) {
+    [$fecha_desde, $fecha_hasta] = [$fecha_hasta, $fecha_desde];
+}
 $especialista_filtro = isset($_GET['especialista']) ? $_GET['especialista'] : '';
 $estatus_filtro = isset($_GET['estatus']) ? $_GET['estatus'] : ''; 
 
@@ -386,7 +389,15 @@ foreach($modales as $m): ?>
 $(document).ready(function() {
     $('#tablaHistorial').DataTable({
         "language": {
-            "url": "//cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json"
+            "sProcessing": "Procesando...",
+            "sLengthMenu": "Mostrar _MENU_ registros",
+            "sZeroRecords": "No se encontraron resultados",
+            "sEmptyTable": "Ningún dato disponible en esta tabla",
+            "sInfo": "Mostrando del _START_ al _END_ de un total de _TOTAL_ registros",
+            "sInfoEmpty": "Mostrando 0 de 0 registros",
+            "sInfoFiltered": "(filtrado de _MAX_ registros en total)",
+            "sSearch": "Buscar:",
+            "oPaginate": { "sFirst": "Primero", "sLast": "Último", "sNext": "Siguiente", "sPrevious": "Anterior" }
         },
         "pageLength": 10,
         "ordering": false
