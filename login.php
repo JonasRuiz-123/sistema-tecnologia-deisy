@@ -1,5 +1,9 @@
-<?php 
-session_start();
+<?php
+require_once __DIR__ . '/includes/bootstrap.php';
+
+if (is_logged_in()) {
+    redirect(home_url());
+}
 ?>
 <!DOCTYPE html>
 <html lang="es" translate="no">
@@ -191,6 +195,12 @@ session_start();
         <div class="login-box">
             <img src="img/logo1.png" alt="Logo FONDAS" class="logo-top">
 
+            <?php foreach (flashes() as $flash): ?>
+                <div style="background-color: <?php echo $flash['type'] === 'success' ? '#d1e7dd' : '#f8d7da'; ?>; color: <?php echo $flash['type'] === 'success' ? '#0f5132' : '#842029'; ?>; border: 1px solid <?php echo $flash['type'] === 'success' ? '#badbcc' : '#f5c2c7'; ?>; padding: 10px; border-radius: 5px; margin-bottom: 15px; font-size: 14px; text-align: center; font-weight: bold;">
+                    <?php echo e($flash['message']); ?>
+                </div>
+            <?php endforeach; ?>
+
             <?php if (isset($_GET['error'])): ?>
                 <?php 
                     $mensaje = "";
@@ -199,14 +209,18 @@ session_start();
                     } elseif ($_GET['error'] == 'sin_clave') {
                         $mensaje = "Aún no ha creado su contraseña. Vaya a Registrarse.";
                     } elseif ($_GET['error'] == 'clave_incorrecta') {
-                        $mensaje = "Contraseña incorrecta.";
+                        $mensaje = "Cédula o contraseña incorrecta.";
+                    } elseif ($_GET['error'] == 'bloqueado') {
+                        $mensaje = "Cuenta bloqueada temporalmente por intentos fallidos. Intente más tarde.";
+                    } elseif ($_GET['error'] == 'inactivo') {
+                        $mensaje = "La cuenta no está activa. Contacte a la oficina de tecnología.";
                     } elseif ($_GET['error'] == '1') {
                         $mensaje = "Cédula o contraseña incorrecta.";
                     }
                 ?>
                 <?php if ($mensaje !== ""): ?>
                     <div style="background-color: #f8d7da; color: #842029; border: 1px solid #f5c2c7; padding: 10px; border-radius: 5px; margin-bottom: 15px; font-size: 14px; text-align: center; font-weight: bold;">
-                        ⚠️ <?php echo $mensaje; ?>
+                        ⚠️ <?php echo e($mensaje); ?>
                     </div>
                     <script>
                         // Limpiar la URL para que si el usuario recarga la página, el error no vuelva a aparecer
@@ -218,6 +232,7 @@ session_start();
             <?php endif; ?>
 
             <form action="validar_login.php" method="POST">
+                <?php echo csrf_field(); ?>
                 <div class="input-group">
                     <select name="tipo_doc" required translate="no">
                         <option value="V" selected>V</option>

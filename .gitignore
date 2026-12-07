@@ -1,0 +1,18 @@
+# Entorno y secretos
+.env
+logs/*.log
+logs/*.txt
+
+# Archivos subidos por usuarios
+uploads/reposos/*
+!uploads/reposos/.gitkeep
+
+# Respaldos locales
+*.sql.gz
+*.dump
+
+# Configuración de editores y sistema
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

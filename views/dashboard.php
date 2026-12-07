@@ -1,16 +1,14 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../config/database.php';
 
-// 1. SEGURIDAD
-if (!isset($_SESSION['user_id']) || $_SESSION['user_type'] !== 'especialista') {
-    header("Location: ../login.php"); 
-    exit();
+require_login();
+
+if (!is_jefe()) {
+    abort(403, 'Solo el Jefe puede acceder a las estadísticas y reportes.');
 }
 
-// 2. CONEXIÓN
-include("../config/database.php");
-$database = new Database(); 
-$db = $database->getConnection(); 
+$db = (new Database())->getConnection();
 
 // 3. CAPTURA DE FILTROS AVANZADOS
 $fecha_desde = isset($_GET['desde']) && !empty($_GET['desde']) ? $_GET['desde'] : date('Y-m-01'); // Por defecto, inicio de mes
@@ -52,13 +50,13 @@ function obtenerDataDetalle($db, $desde, $hasta, $esp, $est, $extra = "") {
 }
 
 $detalle_todos = obtenerDataDetalle($db, $fecha_desde, $fecha_hasta, $especialista_filtro, $estatus_filtro);
-$detalle_cerrados = obtenerDataDetalle($db, $fecha_desde, $fecha_hasta, $especialista_filtro, $estatus_filtro, "AND s.estatus = 'Cerrado'");
-$detalle_pendientes = obtenerDataDetalle($db, $fecha_desde, $fecha_hasta, $especialista_filtro, $estatus_filtro, "AND s.estatus != 'Cerrado'");
+$detalle_cerrados = obtenerDataDetalle($db, $fecha_desde, $fecha_hasta, $especialista_filtro, $estatus_filtro, "AND s.estatus = 'CERRADO'");
+$detalle_pendientes = obtenerDataDetalle($db, $fecha_desde, $fecha_hasta, $especialista_filtro, $estatus_filtro, "AND s.estatus != 'CERRADO'");
 
 // 4. CONSULTA PARA INDICADORES (TARJETAS) EXACTOS AL FILTRO
 $sql_ind = "SELECT COUNT(*) as total_mes,
-                SUM(CASE WHEN estatus = 'Cerrado' THEN 1 ELSE 0 END) as cerrados_mes,
-                SUM(CASE WHEN estatus != 'Cerrado' THEN 1 ELSE 0 END) as pendientes_mes
+                SUM(CASE WHEN estatus = 'CERRADO' THEN 1 ELSE 0 END) as cerrados_mes,
+                SUM(CASE WHEN estatus != 'CERRADO' THEN 1 ELSE 0 END) as pendientes_mes
             FROM solicitud WHERE DATE(fechainicial) BETWEEN :desde AND :hasta";
 $params_grafica = ['desde' => $fecha_desde, 'hasta' => $fecha_hasta];
 
@@ -222,9 +220,9 @@ foreach($res_esp as $row) {
                 <select name="estatus" class="form-select bg-light border-0 shadow-sm">
                     <option value="">Todos los estatus</option>
                     <option value="ABIERTO" <?php echo ($estatus_filtro == 'ABIERTO') ? 'selected' : ''; ?>>Abierto</option>
-                    <option value="En Proceso" <?php echo ($estatus_filtro == 'En Proceso') ? 'selected' : ''; ?>>En Proceso</option>
+                    <option value="EN PROCESO" <?php echo ($estatus_filtro == 'EN PROCESO') ? 'selected' : ''; ?>>En Proceso</option>
                     <option value="URGENTE" <?php echo ($estatus_filtro == 'URGENTE') ? 'selected' : ''; ?>>Urgente</option>
-                    <option value="Cerrado" <?php echo ($estatus_filtro == 'Cerrado') ? 'selected' : ''; ?>>Cerrado</option>
+                    <option value="CERRADO" <?php echo ($estatus_filtro == 'CERRADO') ? 'selected' : ''; ?>>Cerrado</option>
                 </select>
             </div>
             <div class="col-md-2">

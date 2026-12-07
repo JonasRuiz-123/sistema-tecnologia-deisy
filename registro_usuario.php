@@ -1,113 +1,136 @@
 <?php
-require_once 'config/database.php';
+require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/config/database.php';
 
 // Manejo de peticiones AJAX
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    
-    // 1. Consultar CNE
+    verify_csrf();
+
+    // 1. Verificar cédula y extensión contra el sistema FONDAS
     if ($_POST['action'] === 'consultar_cne') {
-        header('Content-Type: application/json');
-        $cedula = strip_tags($_POST['cedula'] ?? '');
-        
-        if (empty($cedula)) {
-            echo json_encode(['status' => 'error', 'message' => 'Cédula vacía']);
-            exit;
+        $cedula = normalize_ci($_POST['cedula'] ?? '');
+        $extension = (int) ($_POST['extension'] ?? 0);
+
+        if ($cedula === '' || $extension <= 0) {
+            json_response(['status' => 'error', 'message' => 'Debe indicar cédula y extensión.'], 422);
+        }
+
+        if (!rate_limit_hit('registro_consulta', 10, 300)) {
+            json_response(['status' => 'error', 'message' => 'Demasiadas consultas. Espere unos minutos.'], 429);
         }
 
         try {
-            // VERIFICACIÓN ESTRICTA EN EL SISTEMA FONDAS
             $db = (new Database())->getConnection();
-            $stmt = $db->prepare("SELECT ci, nombre, password FROM solicitante WHERE ci = :ci LIMIT 1");
+            $stmt = $db->prepare(
+                'SELECT ci, nombre, password, extension, estatus_cuenta
+                 FROM solicitante WHERE ci = :ci LIMIT 1'
+            );
             $stmt->execute([':ci' => $cedula]);
-            $existente = $stmt->fetch(PDO::FETCH_ASSOC);
+            $existente = $stmt->fetch();
 
-            if (!$existente) {
-                // Mensaje solicitado: No está en el sistema, no puede crear cuenta
-                echo json_encode([
-                    'status' => 'error', 
-                    'message' => 'Esta cédula no se encuentra registrada en el sistema, por lo tanto no puede crear la cuenta. Por favor, diríjase a la oficina de tecnología.'
-                ]);
-                exit;
+            if (!$existente || (int) $existente['extension'] !== $extension) {
+                json_response([
+                    'status' => 'error',
+                    'message' => 'Los datos no coinciden con un trabajador registrado. Verifique su cédula y extensión o diríjase a la oficina de tecnología.',
+                ], 404);
             }
 
             if (!empty($existente['password'])) {
-                echo json_encode([
-                    'status' => 'error', 
-                    'message' => 'Esta cédula ya posee una cuenta activa. Por favor, inicie sesión.'
-                ]);
-                exit;
+                json_response([
+                    'status' => 'error',
+                    'message' => 'Esta cédula ya posee una cuenta activa. Inicie sesión o recupere su contraseña.',
+                ], 409);
             }
 
-            // Si llegamos aquí, existe en el sistema pero NO tiene clave (puede registrarse)
-            echo json_encode([
-                'status' => 'success', 
-                'data' => ['nombre' => $existente['nombre']]
+            if (($existente['estatus_cuenta'] ?? '') === 'Bloqueado') {
+                json_response([
+                    'status' => 'error',
+                    'message' => 'La cuenta está bloqueada. Contacte a la oficina de tecnología.',
+                ], 403);
+            }
+
+            json_response([
+                'status' => 'success',
+                'data' => ['nombre' => $existente['nombre']],
             ]);
-            
-        } catch (Exception $e) {
-            echo json_encode(['status' => 'error', 'message' => 'Error de validación en el sistema.']);
+        } catch (Throwable $exception) {
+            app_log('Error en consulta de registro', ['error' => $exception->getMessage()]);
+            json_response(['status' => 'error', 'message' => 'Error de validación en el sistema.'], 500);
         }
-        exit;
     }
 
-
-    // 2. Registrar Usuario
+    // 2. Activar cuenta existente
     if ($_POST['action'] === 'registrar') {
-        header('Content-Type: application/json');
-        $cedula = $_POST['cedula'] ?? '';
-        $nombre = $_POST['nombre'] ?? '';
-        $ubicacion = $_POST['ubicacion'] ?? '';
-        $password = $_POST['password'] ?? '';
-        $password_conf = $_POST['password_conf'] ?? '';
+        $cedula = normalize_ci($_POST['cedula'] ?? '');
+        $extension = (int) ($_POST['extension'] ?? 0);
+        $ubicacion = trim((string) ($_POST['ubicacion'] ?? ''));
+        $password = (string) ($_POST['password'] ?? '');
+        $passwordConf = (string) ($_POST['password_conf'] ?? '');
 
-        if (empty($cedula) || empty($nombre) || empty($ubicacion) || empty($password)) {
-            echo json_encode(['status' => 'error', 'message' => 'Todos los campos son obligatorios.']);
-            exit;
+        if ($cedula === '' || $extension <= 0 || $ubicacion === '' || $password === '') {
+            json_response(['status' => 'error', 'message' => 'Todos los campos son obligatorios.'], 422);
         }
 
-        if ($password !== $password_conf) {
-            echo json_encode(['status' => 'error', 'message' => 'Las contraseñas no coinciden.']);
-            exit;
+        if (!valid_password($password)) {
+            json_response(['status' => 'error', 'message' => 'La contraseña debe tener al menos 8 caracteres.'], 422);
+        }
+
+        if ($password !== $passwordConf) {
+            json_response(['status' => 'error', 'message' => 'Las contraseñas no coinciden.'], 422);
         }
 
         try {
             $db = (new Database())->getConnection();
-            $hash = password_hash($password, PASSWORD_DEFAULT);
+            $stmt = $db->prepare(
+                'SELECT ci, nombre, extension, password, estatus_cuenta
+                 FROM solicitante WHERE ci = :ci LIMIT 1'
+            );
+            $stmt->execute([':ci' => $cedula]);
+            $solicitante = $stmt->fetch();
 
-            $stmt_chk = $db->prepare("SELECT ci, password FROM solicitante WHERE ci = :ci LIMIT 1");
-            $stmt_chk->execute([':ci' => $cedula]);
-            $solicitante = $stmt_chk->fetch(PDO::FETCH_ASSOC);
-
-            if ($solicitante) {
-                if (!empty($solicitante['password'])) {
-                    echo json_encode(['status' => 'error', 'message' => 'Esta cédula ya posee una contraseña activa.']);
-                    exit;
-                }
-                $stmt = $db->prepare("UPDATE solicitante SET nombre = :nom, ubicacion = :ub, password = :pass WHERE ci = :ci");
-                $stmt->execute([':ci' => $cedula, ':nom' => $nombre, ':ub' => $ubicacion, ':pass' => $hash]);
-            } else {
-                $stmt = $db->prepare("INSERT INTO solicitante (ci, nombre, ubicacion, password) VALUES (:ci, :nom, :ub, :pass)");
-                $stmt->execute([':ci' => $cedula, ':nom' => $nombre, ':ub' => $ubicacion, ':pass' => $hash]);
+            if (!$solicitante || (int) $solicitante['extension'] !== $extension) {
+                json_response(['status' => 'error', 'message' => 'Los datos no coinciden con un trabajador registrado.'], 404);
             }
 
-            // Registrar en auditoría
-            $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-            $sql_audit = "INSERT INTO auditoria_general (tipo_movimiento, descripcion, usuario, direccion_ip) VALUES (?, ?, ?, ?)";
-            $stmt_audit = $db->prepare($sql_audit);
-            $stmt_audit->execute(['Registro de Cuenta', 'El usuario completó su registro de cuenta.', $nombre, $ip]);
-            
-            echo json_encode(['status' => 'success']);
-        } catch (Exception $e) {
-            echo json_encode(['status' => 'error', 'message' => 'Error al registrar.']);
+            if (!empty($solicitante['password'])) {
+                json_response(['status' => 'error', 'message' => 'Esta cédula ya posee una contraseña activa.'], 409);
+            }
+
+            if (($solicitante['estatus_cuenta'] ?? '') === 'Bloqueado') {
+                json_response(['status' => 'error', 'message' => 'La cuenta está bloqueada. Contacte a la oficina de tecnología.'], 403);
+            }
+
+            $hash = password_hash($password, PASSWORD_DEFAULT);
+            $update = $db->prepare(
+                'UPDATE solicitante
+                 SET nombre = :nombre, ubicacion = :ubicacion, password = :password,
+                     estatus_cuenta = :estatus, intentos_fallidos = 0, ultimo_intento_fallido = NULL
+                 WHERE ci = :ci'
+            );
+            $update->execute([
+                ':ci' => $cedula,
+                ':nombre' => $solicitante['nombre'],
+                ':ubicacion' => $ubicacion,
+                ':password' => $hash,
+                ':estatus' => 'Activo',
+            ]);
+
+            audit_log($db, 'Registro de Cuenta', 'El usuario activó su cuenta.', $solicitante['nombre'], client_ip());
+            json_response(['status' => 'success']);
+        } catch (Throwable $exception) {
+            app_log('Error al registrar cuenta', ['error' => $exception->getMessage()]);
+            json_response(['status' => 'error', 'message' => 'Error al registrar. Intente de nuevo.'], 500);
         }
-        exit;
     }
+
+    json_response(['status' => 'error', 'message' => 'Acción no reconocida.'], 400);
 }
 ?>
 <!DOCTYPE html>
 <html lang="es" translate="no">
 <head>
     <meta charset="UTF-8">
+    <meta name="csrf-token" content="<?php echo e(csrf_token()); ?>">
     <meta name="google" content="notranslate">
     <title>Registro de Usuario - FONDAS</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -221,10 +244,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         <label class="form-label fw-bold">Cédula de Identidad</label>
         <div class="input-group mb-3">
             <input type="number" id="cedula" class="form-control" placeholder="Ej: 12345678" required>
-            <button class="btn btn-outline-secondary" type="button" id="btnCNE" onclick="consultarCNE()" title="Buscar en CNE">
+            <button class="btn btn-outline-secondary" type="button" id="btnCNE" onclick="consultarCNE()" title="Verificar datos">
                 <span class="spinner-border spinner-border-sm me-1" id="spinnerCNE"></span>
                 <i class="bi bi-search"></i>
             </button>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label fw-bold">Extensión Telefónica</label>
+            <input type="number" id="extension" class="form-control" placeholder="Ej: 5006" required>
+            <div class="form-text text-white small">Dato de validación asignado por la oficina de tecnología.</div>
         </div>
 
         <div class="mb-3">
@@ -308,8 +337,14 @@ function confirmarVolver(e) {
 
 function consultarCNE() {
     const ci = document.getElementById('cedula').value.trim();
+    const extension = document.getElementById('extension').value.trim();
     if (!ci) {
         Swal.fire('Atención', 'Ingrese una cédula primero.', 'warning');
+        return;
+    }
+    if (!extension) {
+        Swal.fire('Atención', 'Ingrese su extensión telefónica.', 'warning');
+        document.getElementById('extension').focus();
         return;
     }
 
@@ -319,8 +354,10 @@ function consultarCNE() {
     spinner.style.display = 'inline-block';
 
     const fd = new FormData();
+    fd.append('_csrf', document.querySelector('meta[name="csrf-token"]').content);
     fd.append('action', 'consultar_cne');
     fd.append('cedula', ci);
+    fd.append('extension', extension);
 
     fetch('registro_usuario.php', {
         method: 'POST',
@@ -339,31 +376,30 @@ function consultarCNE() {
             Swal.fire({ icon: 'success', title: 'Verificado', text: 'Identidad validada.', timer: 1500, showConfirmButton: false });
             document.getElementById('ubicacion').focus();
         } else {
-            Swal.fire({ icon: 'warning', title: 'Aviso', text: data.message || 'API no disponible.', confirmButtonColor: '#2e7d32' });
-            habilitarNombreManual();
+            document.getElementById('nombre').value = '';
+            document.getElementById('btnSubmit').disabled = true;
+            Swal.fire({ icon: 'warning', title: 'No se pudo verificar', text: data.message || 'Verifique sus datos.', confirmButtonColor: '#2e7d32' });
         }
     })
     .catch(err => {
         btn.disabled = false;
         spinner.style.display = 'none';
-        Swal.fire({ icon: 'warning', title: 'Aviso', text: 'Escribe tu nombre manualmente.', confirmButtonColor: '#2e7d32' });
-        habilitarNombreManual();
+        document.getElementById('btnSubmit').disabled = true;
+        Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo validar la identidad. Intente de nuevo.', confirmButtonColor: '#2e7d32' });
     });
-}
-
-function habilitarNombreManual() {
-    const nom = document.getElementById('nombre');
-    nom.readOnly = false;
-    nom.classList.remove('bg-light');
-    nom.focus();
-    document.getElementById('btnSubmit').disabled = false;
 }
 
 function registrarUsuario(e) {
     e.preventDefault();
+    if (document.getElementById('btnSubmit').disabled) {
+        return;
+    }
+
     const fd = new FormData();
+    fd.append('_csrf', document.querySelector('meta[name="csrf-token"]').content);
     fd.append('action', 'registrar');
     fd.append('cedula', document.getElementById('cedula').value.trim());
+    fd.append('extension', document.getElementById('extension').value.trim());
     fd.append('nombre', document.getElementById('nombre').value.trim());
     fd.append('ubicacion', document.getElementById('ubicacion').value.trim());
     fd.append('password', document.getElementById('password').value);

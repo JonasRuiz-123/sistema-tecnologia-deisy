@@ -1,15 +1,12 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../config/database.php';
 
-if (!isset($_SESSION['user_id']) || $_SESSION['user_type'] !== 'especialista') {
-    http_response_code(403);
-    echo json_encode(['error' => 'Acceso no autorizado']);
-    exit();
+if (!is_logged_in() || !is_jefe()) {
+    json_response(['error' => 'Acceso no autorizado'], 403);
 }
 
-include("../config/database.php");
-$database = new Database();
-$db = $database->getConnection();
+$db = (new Database())->getConnection();
 
 function calcularPeriodo($frecuencia) {
     $hoy = new DateTime();
@@ -77,13 +74,17 @@ if (!empty($especialista)) {
     $params['especialista'] = $especialista;
 }
 if (!empty($estatus)) {
-    $where .= " AND s.estatus = :estatus";
-    $params['estatus'] = $estatus;
+    if ($estatus === 'URGENTE') {
+        $where .= " AND s.estatus = 'ABIERTO' AND s.fechainicial <= DATE_SUB(NOW(), INTERVAL 1 HOUR)";
+    } else {
+        $where .= " AND s.estatus = :estatus";
+        $params['estatus'] = $estatus;
+    }
 }
 
 $sql_resumen = "SELECT COUNT(*) AS total,
-                        SUM(CASE WHEN s.estatus = 'Cerrado' THEN 1 ELSE 0 END) AS cerrados,
-                        SUM(CASE WHEN s.estatus != 'Cerrado' THEN 1 ELSE 0 END) AS pendientes
+                        SUM(CASE WHEN s.estatus = 'CERRADO' THEN 1 ELSE 0 END) AS cerrados,
+                        SUM(CASE WHEN s.estatus != 'CERRADO' THEN 1 ELSE 0 END) AS pendientes
                 FROM solicitud s $where";
 $stmt = $db->prepare($sql_resumen);
 $stmt->execute($params);
@@ -263,8 +264,8 @@ unset($depto);
 
 $sql_personal = "SELECT COALESCE(e.especialista, 'Sin asignar') AS especialista,
                         COUNT(*) AS total,
-                        SUM(CASE WHEN s.estatus = 'Cerrado' THEN 1 ELSE 0 END) AS cerrados,
-                        SUM(CASE WHEN s.estatus != 'Cerrado' THEN 1 ELSE 0 END) AS pendientes
+                        SUM(CASE WHEN s.estatus = 'CERRADO' THEN 1 ELSE 0 END) AS cerrados,
+                        SUM(CASE WHEN s.estatus != 'CERRADO' THEN 1 ELSE 0 END) AS pendientes
                 FROM solicitud s
                 LEFT JOIN especialista e ON s.especialista_id = e.id
                 $where

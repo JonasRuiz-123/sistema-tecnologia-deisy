@@ -1,21 +1,16 @@
 <?php
-session_start();
-require_once 'config/database.php';
+require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/config/database.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
-    exit();
+require_login();
+
+if (!is_jefe()) {
+    abort(403, 'Solo el Jefe puede consultar la auditoría del sistema.');
 }
 
-$rol_sesion = $_SESSION['rol'];
-// Restringir el módulo solo al Jefe (máxima autoridad)
-if ($rol_sesion !== 'Jefe') {
-    die("Acceso Denegado. Solo la máxima autoridad puede ver la bitácora de auditoría.");
-}
-
-$database = new Database();
-$db = $database->getConnection();
-$nombre_usuario = $_SESSION['nombre'] ?? 'Usuario';
+$db = (new Database())->getConnection();
+$user = current_user();
+$nombre_usuario = (string) ($user['nombre'] ?? 'Usuario');
 
 // Consultar los registros de auditoría
 $sql = "SELECT 

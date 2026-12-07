@@ -1,69 +1,65 @@
 <?php
-session_start();
-require_once 'config/database.php';
+require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/config/database.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
-    exit();
-}
+require_login();
 
-$database = new Database();
-$db = $database->getConnection();
+$db = (new Database())->getConnection();
+$user = current_user();
+$rol_sesion = (string) ($user['rol'] ?? '');
+$nombre_usuario = (string) ($user['nombre'] ?? 'Usuario');
+$esSolicitante = is_solicitante();
+$esStaff = is_staff();
 
-$rol_sesion = $_SESSION['rol']; 
-$nombre_usuario = $_SESSION['nombre'] ?? 'Usuario';
-
-// --- LÓGICA DE ACEPTAR TICKET (Sin cambios) ---
-if (isset($_POST['aceptar_id']) && ($rol_sesion === 'Tecnico' || $rol_sesion === 'Especialista')) {
-    $id_ticket = $_POST['aceptar_id'];
-    
-    $query_esp = "SELECT id FROM especialista WHERE especialista = :nombre LIMIT 1";
-    $stmt_esp = $db->prepare($query_esp);
-    $stmt_esp->bindParam(':nombre', $nombre_usuario);
-    $stmt_esp->execute();
-    $especialista = $stmt_esp->fetch(PDO::FETCH_ASSOC);
-
-    if ($especialista) {
-        $esp_id = $especialista['id'];
-
-        $stmt_old = $db->prepare("SELECT estatus FROM solicitud WHERE id = :id");
-        $stmt_old->execute([':id' => $id_ticket]);
-        $anterior_estatus = $stmt_old->fetchColumn() ?: 'ABIERTO';
-
-        $update = "UPDATE solicitud SET estatus = 'EN PROCESO', especialista_id = :esp_id WHERE id = :id";
-        $stmt_up = $db->prepare($update);
-        $stmt_up->bindParam(':esp_id', $esp_id);
-        $stmt_up->bindParam(':id', $id_ticket);
-
-        if ($stmt_up->execute()) {
-
-            $stmt_inc = $db->prepare("UPDATE especialista SET tickets_activos = tickets_activos + 1 WHERE id = :id");
-            $stmt_inc->bindParam(':id', $esp_id);
-            $stmt_inc->execute();
-
-            header("Location: ver_tickets.php");
-            exit();
-        }
+// --- ACEPTAR TICKET: asignación atómica de la cola abierta ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aceptar_id'])) {
+    if (!$esStaff) {
+        abort(403, 'Solo el personal técnico puede aceptar tickets.');
     }
+
+    verify_csrf();
+
+    $idTicket = (int) $_POST['aceptar_id'];
+    if ($idTicket <= 0) {
+        flash('danger', 'Ticket no válido.');
+        redirect('ver_tickets.php');
+    }
+
+    try {
+        $update = $db->prepare(
+            "UPDATE solicitud
+             SET estatus = 'EN PROCESO', especialista_id = :esp
+             WHERE id = :id AND estatus = 'ABIERTO' AND especialista_id IS NULL"
+        );
+        $update->execute([':esp' => (int) $user['id'], ':id' => $idTicket]);
+
+        if ($update->rowCount() === 1) {
+            audit_log($db, 'Ticket Aceptado', 'El técnico aceptó el ticket #' . $idTicket . '.');
+            flash('success', 'Ticket #' . $idTicket . ' aceptado. Ahora está en proceso bajo su responsabilidad.');
+        } else {
+            flash('warning', 'El ticket #' . $idTicket . ' ya fue aceptado por otro técnico o cambió de estado.');
+        }
+    } catch (Throwable $exception) {
+        app_log('Error al aceptar ticket', ['error' => $exception->getMessage()]);
+        flash('danger', 'No se pudo aceptar el ticket. Intente de nuevo.');
+    }
+
+    redirect('ver_tickets.php');
 }
 
 $info_perfil = "";
 $ci_real = "";
 
-if ($rol_sesion === 'Solicitante') {
-    $query_u = "SELECT ci, ubicacion FROM solicitante WHERE nombre = :nombre LIMIT 1";
-    $stmt_u = $db->prepare($query_u);
-    $stmt_u->bindParam(':nombre', $nombre_usuario);
-    $stmt_u->execute();
-    $row = $stmt_u->fetch(PDO::FETCH_ASSOC);
+if ($esSolicitante) {
+    $stmt = $db->prepare('SELECT ci, ubicacion FROM solicitante WHERE ci = :ci LIMIT 1');
+    $stmt->execute([':ci' => (string) $user['ci']]);
+    $row = $stmt->fetch();
     $info_perfil = "Ubicación: " . ($row['ubicacion'] ?? 'No definida');
-    $ci_real = $row['ci'] ?? '';
+    $ci_real = (string) ($row['ci'] ?? $user['ci']);
 } else {
-    $query_e = "SELECT area_especifica FROM especialista WHERE especialista = :nombre LIMIT 1";
-    $stmt_e = $db->prepare($query_e);
-    $stmt_e->bindParam(':nombre', $nombre_usuario);
-    $stmt_e->execute();
-    $row = $stmt_e->fetch(PDO::FETCH_ASSOC);
+    $stmt = $db->prepare('SELECT area_especifica FROM especialista WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => (int) $user['id']]);
+    $row = $stmt->fetch();
     $info_perfil = "ÁREA: " . ($row['area_especifica'] ?? 'No definida');
 }
 
@@ -84,18 +80,18 @@ $sql = "SELECT
         LEFT JOIN especialista e ON s.especialista_id = e.id
         LEFT JOIN solicitante sol ON s.ci = sol.ci"; 
 
-if ($rol_sesion === 'Solicitante') {
+if ($esSolicitante) {
     $sql .= " WHERE s.ci = :ci";
 }
 $sql .= " ORDER BY CASE WHEN s.estatus = 'CERRADO' THEN 1 ELSE 0 END, s.fechainicial DESC";
 
 $stmt = $db->prepare($sql);
-if ($rol_sesion === 'Solicitante') { $stmt->bindParam(':ci', $ci_real); }
+if ($esSolicitante) { $stmt->bindParam(':ci', $ci_real); }
 $stmt->execute();
 $tickets = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $openCount = 0;
-if ($rol_sesion !== 'Solicitante') {
+if (!$esSolicitante) {
     $countSql = "SELECT COUNT(*) AS total FROM solicitud WHERE estatus = 'ABIERTO'";
     $countStmt = $db->prepare($countSql);
     $countStmt->execute();
@@ -432,20 +428,23 @@ if ($rol_sesion !== 'Solicitante') {
                 <span style="margin-right: 8px;">📋</span> PANEL DE GESTIÓN DE ESPECIALISTAS
             </div>
             <div style="display: flex; align-items: center; font-size: 0.9em; flex-wrap: wrap; gap: 15px;">
-                <?php if ($rol_sesion !== 'Solicitante'): ?>
-                    <a href="registro.php" style="background: linear-gradient(135deg, #43a047, #2e7d32); color: white; padding: 6px 15px; border-radius: 50px; text-decoration: none; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.1); border: 1px solid white;">+ NUEVA SOLICITUD</a>
-                <?php endif; ?>
+                <a href="registro.php" style="background: linear-gradient(135deg, #43a047, #2e7d32); color: white; padding: 6px 15px; border-radius: 50px; text-decoration: none; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.1); border: 1px solid white;">+ NUEVA SOLICITUD</a>
                 <span style="background: white; color: #333; padding: 6px 15px; border-radius: 50px; font-weight: 500; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
                     Usuario: <strong><?php echo htmlspecialchars($nombre_usuario); ?></strong> | <?php echo htmlspecialchars($info_perfil); ?>
                 </span>
-                <a href="<?php echo ($rol_sesion === 'Solicitante') ? 'index_solicitante.php' : 'views/home_especialista.php'; ?>" style="color: white; text-decoration: none; border: 1px solid white; padding: 6px 15px; border-radius: 50px; font-weight: bold;">
+                <a href="<?php echo e(home_url()); ?>" style="color: white; text-decoration: none; border: 1px solid white; padding: 6px 15px; border-radius: 50px; font-weight: bold;">
                     Volver
                 </a>
             </div>
         </nav>
 
         <div class="container">
-            <?php if ($rol_sesion !== 'Solicitante'): ?>
+            <?php foreach (flashes() as $flash): ?>
+                <div style="padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-weight: bold; background: <?php echo $flash['type'] === 'success' ? '#d1e7dd' : ($flash['type'] === 'warning' ? '#fff3cd' : '#f8d7da'); ?>; color: <?php echo $flash['type'] === 'success' ? '#0f5132' : ($flash['type'] === 'warning' ? '#664d03' : '#842029'); ?>; border: 1px solid <?php echo $flash['type'] === 'success' ? '#badbcc' : ($flash['type'] === 'warning' ? '#ffecb5' : '#f5c2c7'); ?>;">
+                    <?php echo e($flash['message']); ?>
+                </div>
+            <?php endforeach; ?>
+            <?php if (!$esSolicitante): ?>
             <div id="newTicketAlert" class="new-ticket-alert">
                 <div class="new-ticket-alert-content">
                     <div class="alert-left">
@@ -472,7 +471,7 @@ if ($rol_sesion !== 'Solicitante') {
                 </div>
                 <div id="custom-dt-search"></div>
                 <div style="display:flex; align-items:center; gap:10px;">
-                    <?php if ($rol_sesion !== 'Solicitante'): ?>
+                    <?php if (!$esSolicitante): ?>
                         <button id="btnEnableNotifications" class="btn-aceptar" style="display:none;">Activar Notificaciones</button>
                     <?php endif; ?>
                 </div>
@@ -483,7 +482,7 @@ if ($rol_sesion !== 'Solicitante') {
                     <tr>
                         <th style="width: 80px;">ID</th>
                         <th>DETALLES DE LA FALLA</th>
-                        <?php if ($rol_sesion !== 'Solicitante'): ?>
+                        <?php if (!$esSolicitante): ?>
                             <th>SOLICITANTE / UBICACIÓN</th>
                         <?php endif; ?>
                         <th>TÉCNICO</th>
@@ -513,7 +512,7 @@ if ($rol_sesion !== 'Solicitante') {
                         <tr>
                             <td>
                                 <!-- LÓGICA DE ENLACE SOLO PARA ESPECIALISTAS -->
-                                <?php if ($rol_sesion !== 'Solicitante'): ?>
+                                <?php if (!$esSolicitante): ?>
                                     <a href="cerrar_ticket_detalle.php?id=<?php echo $t['id']; ?>" class="link-id">
                                         #<?php echo $t['id']; ?>
                                     </a>
@@ -530,7 +529,7 @@ if ($rol_sesion !== 'Solicitante') {
                                     | Marca: <?php echo htmlspecialchars($t['marca_equipo'] ?? 'No registrada'); ?>
                                 </span>
                             </td>
-                            <?php if ($rol_sesion !== 'Solicitante'): ?>
+                            <?php if (!$esSolicitante): ?>
                                 <td>
                                     <span class="nombre-solicitante"><?php echo htmlspecialchars($t['nombre_persona'] ?? 'N/A'); ?></span>
                                     <span class="info-secundaria"><?php echo htmlspecialchars($t['departamento_origen'] ?? 'Sin Ubicación'); ?></span>
@@ -539,8 +538,12 @@ if ($rol_sesion !== 'Solicitante') {
                             <td><strong><?php echo htmlspecialchars($t['tecnico'] ?? 'Pendiente'); ?></strong></td>
                             <td style="text-align: center;">
                                 <span class="status-pill <?php echo $clase; ?>"><?php echo htmlspecialchars($texto); ?></span>
-                                <?php if ($estatus_raw === 'ABIERTO' && ($rol_sesion === 'Tecnico' || $rol_sesion === 'Especialista')): ?>
-                                    <form method="POST" style="margin:0;"><input type="hidden" name="aceptar_id" value="<?php echo $t['id']; ?>"><button type="submit" class="btn-aceptar">ACEPTAR</button></form>
+                                <?php if ($estatus_raw === 'ABIERTO' && $esStaff): ?>
+                                    <form method="POST" style="margin:0;">
+                                        <?php echo csrf_field(); ?>
+                                        <input type="hidden" name="aceptar_id" value="<?php echo (int) $t['id']; ?>">
+                                        <button type="submit" class="btn-aceptar">ACEPTAR</button>
+                                    </form>
                                 <?php endif; ?>
                             </td>
                             <td data-fecha="<?php echo date('Y-m-d', strtotime($t['fechainicial'])); ?>" style="font-size: 0.85em; color: #666;"><?php echo date('d/m/Y h:i A', strtotime($t['fechainicial'])); ?></td>
@@ -606,7 +609,7 @@ if ($rol_sesion !== 'Solicitante') {
                 "lengthChange": false,
                 "ordering": false
             });
-            var canNotify = <?php echo ($rol_sesion !== 'Solicitante') ? 'true' : 'false'; ?>;
+            var canNotify = <?php echo $esStaff ? 'true' : 'false'; ?>;
 
             // Recreamos los controles manualmente si usamos "dom" sin l y f, o podemos usar el dom standard y moverlos.
             // La forma más limpia es usar la API:

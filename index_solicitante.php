@@ -1,10 +1,14 @@
 <?php
-session_start();
-if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
-    exit();
+require_once __DIR__ . '/includes/bootstrap.php';
+
+require_login();
+
+if (is_staff()) {
+    redirect('views/home_especialista.php');
 }
-$nombre_usuario = $_SESSION['nombre'] ?? 'Usuario';
+
+$user = current_user();
+$nombre_usuario = (string) ($user['nombre'] ?? 'Usuario');
 ?>
 
 <!DOCTYPE html>

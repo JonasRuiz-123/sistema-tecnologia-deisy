@@ -1,12 +1,9 @@
 <?php
-// Script de prueba para el endpoint de PDF
-echo "Probando endpoint generate_reporte_pdf.php...\n";
+/**
+ * Página de prueba deshabilitada.
+ */
 
-// Simular parámetros GET
-$_GET['frecuencia'] = 'mensual';
-$_GET['desde'] = date('Y-m-01');
-$_GET['hasta'] = date('Y-m-t');
-
-// Ejecutar el endpoint directamente
-require_once("generate_reporte_pdf.php");
-?>
+http_response_code(404);
+header('Content-Type: text/plain; charset=UTF-8');
+echo 'No encontrado.';
+exit;

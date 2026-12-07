@@ -1,124 +1,154 @@
 <?php
 /**
- * SISTEMA FONDAS - Gestión de Estatus y Asistencia
- * Archivo: actualizar_estado.php
+ * SISTEMA FONDAS - Actualización de estatus y asistencia del personal.
  */
 
-// 1. Configuración de errores y zona horaria
-ini_set('display_errors', 1);
-error_reporting(E_ALL);
-date_default_timezone_set('America/Caracas');
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../config/database.php';
 
-require_once '../config/database.php';
+require_login();
 
-if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-    $database = new Database();
-    $db = $database->getConnection();
+if (!is_staff()) {
+    abort(403, 'No tiene permisos para actualizar la asistencia.');
+}
 
-    // 2. Recepción de datos del formulario (Sincronizado con control_personal.php)
-    $id = $_POST['id_especialista'] ?? null;
-    $estado = $_POST['disponibilidad'] ?? null; 
-    $motivo = $_POST['motivo_permiso'] ?? '';
-    
-    // Captura de rangos de fechas (Desde / Hasta)
-    $f_inicio = !empty($_POST['fecha_desde']) ? $_POST['fecha_desde'] : null;
-    $f_fin = !empty($_POST['fecha_hasta']) ? $_POST['fecha_hasta'] : null;
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    redirect('control_personal.php');
+}
 
-    if ($id && $estado) {
-        try {
-            // 1b. Crear la columna de bitácora si no existe (hacer fuera de la transacción,
-            // porque ALTER TABLE hace COMMIT implícito en MySQL)
-            $columnCheck = $db->query("SHOW COLUMNS FROM asistencia_historico LIKE 'reposo_archivo'")->fetch(PDO::FETCH_ASSOC);
-            if (!$columnCheck) {
-                $db->exec("ALTER TABLE asistencia_historico ADD COLUMN reposo_archivo VARCHAR(255) NULL AFTER detalle");
-            }
+verify_csrf();
 
-            $db->beginTransaction();
+$user = current_user();
+$esJefe = is_jefe();
 
-            // 2. Si el estado es Reposo Médico, procesar el archivo adjunto
-            $reposoArchivoRuta = null;
-            if ($estado === 'Reposo Médico' && isset($_FILES['reposo_medico_file']) && $_FILES['reposo_medico_file']['error'] !== UPLOAD_ERR_NO_FILE) {
-                $file = $_FILES['reposo_medico_file'];
-                $allowedTypes = ['image/jpeg' => 'jpg', 'image/png' => 'png'];
-                if ($file['error'] !== UPLOAD_ERR_OK) {
-                    throw new Exception('Error al subir el archivo de reposo médico.');
-                }
-                if (!array_key_exists($file['type'], $allowedTypes)) {
-                    throw new Exception('Solo se permiten archivos JPG y PNG para el reposo médico.');
-                }
-                $uploadDir = __DIR__ . '/../uploads/reposos';
-                if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0755, true);
-                }
-                $extension = $allowedTypes[$file['type']];
-                $filename = 'reposo_' . $id . '_' . time() . '.' . $extension;
-                $destination = $uploadDir . '/' . $filename;
-                if (!move_uploaded_file($file['tmp_name'], $destination)) {
-                    throw new Exception('No se pudo guardar el archivo de reposo médico.');
-                }
-                $reposoArchivoRuta = 'uploads/reposos/' . $filename;
-            }
+$idEspecialista = (int) ($_POST['id_especialista'] ?? 0);
+$estado = post_value('disponibilidad');
+$motivo = post_value('motivo_permiso');
+$fechaDesde = post_value('fecha_desde');
+$fechaHasta = post_value('fecha_hasta');
 
-            // 3. Crear la columna de bitácora si no existe
-            $columnCheck = $db->query("SHOW COLUMNS FROM asistencia_historico LIKE 'reposo_archivo'")->fetch(PDO::FETCH_ASSOC);
-            if (!$columnCheck) {
-                $db->exec("ALTER TABLE asistencia_historico ADD COLUMN reposo_archivo VARCHAR(255) NULL AFTER detalle");
-            }
+$estadosValidos = ['Activo', 'Inactivo', 'Reposo Médico', 'Vacaciones', 'Permiso Institucional'];
 
-            // 3. Lógica para la HORA DE SALIDA
-            // Si NO es 'Activo' o 'Disponible', guardamos la hora actual. 
-            // Si vuelve a estar Activo, limpiamos la columna (NULL).
-            $sql_hora = ($estado !== 'Activo' && $estado !== 'Disponible') ? "NOW()" : "NULL";
+if ($idEspecialista <= 0) {
+    flash('danger', 'No se recibió el especialista a actualizar.');
+    redirect('control_personal.php');
+}
 
-            // 4. ACTUALIZAR TABLA ESPECIALISTA
-            // Actualizamos visual (disponibilidad), técnico (estado_asistencia) y la hora.
-            $sql_update = "UPDATE especialista SET 
-                           disponibilidad = :est, 
-                           estado_asistencia = :est, 
-                           motivo_permiso = :mot,
-                           hora_salida_permiso = $sql_hora 
-                           WHERE id = :id";
-            
-            $stmt = $db->prepare($sql_update);
-            $stmt->execute([
-                ':est' => $estado,
-                ':mot' => $motivo,
-                ':id'  => $id
-            ]);
+if (!$esJefe && $idEspecialista !== (int) $user['id']) {
+    abort(403, 'Solo puede actualizar su propio estatus.');
+}
 
-            // 5. INSERTAR EN BITÁCORA (asistencia_historico)
-            // Aquí guardamos el historial con el rango de fechas completo
-            $sql_bitacora = "INSERT INTO asistencia_historico 
-                             (id_especialista, tipo_movimiento, fecha, hora, fecha_inicio, fecha_fin_permiso, detalle, reposo_archivo) 
-                             VALUES (:id, :mov, CURDATE(), CURTIME(), :f_ini, :f_fin, :det, :archivo)";
-            
-            $stmt_b = $db->prepare($sql_bitacora);
-            $stmt_b->execute([
-                ':id'    => $id,
-                ':mov'   => $estado,
-                ':f_ini' => $f_inicio,
-                ':f_fin' => $f_fin, // Se guarda en la nueva columna de la bitácora
-                ':det'   => $motivo
-                ,':archivo' => $reposoArchivoRuta
-            ]);
+if (!in_array($estado, $estadosValidos, true)) {
+    flash('danger', 'El estatus seleccionado no es válido.');
+    redirect('control_personal.php');
+}
 
-            $db->commit();
-            
-            // 6. Redirección con éxito
-            header("Location: control_personal.php?status=success");
-            exit();
+if (($fechaDesde !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDesde))
+    || ($fechaHasta !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaHasta))) {
+    flash('danger', 'Las fechas indicadas no son válidas.');
+    redirect('control_personal.php');
+}
 
-        } catch (Exception $e) {
-            if ($db->inTransaction()) {
-                $db->rollBack();
-            }
-            die("Error crítico en la base de datos: " . $e->getMessage());
-        }
-    } else {
-        die("Error: El sistema no recibió el ID o el Estatus correctamente.");
+$db = (new Database())->getConnection();
+
+try {
+    $check = $db->prepare('SELECT id FROM especialista WHERE id = :id LIMIT 1');
+    $check->execute([':id' => $idEspecialista]);
+    if (!$check->fetchColumn()) {
+        flash('danger', 'El especialista indicado no existe.');
+        redirect('control_personal.php');
     }
-} else {
-    // Si intentan entrar al archivo directamente sin POST
-    header("Location: control_personal.php");
-    exit();
+
+    $reposoArchivoRuta = null;
+
+    if ($estado === 'Reposo Médico' && isset($_FILES['reposo_medico_file']) && ($_FILES['reposo_medico_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+        $file = $_FILES['reposo_medico_file'];
+
+        if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+            throw new RuntimeException('Error al subir el archivo de reposo médico.');
+        }
+
+        if (($file['size'] ?? 0) > UPLOAD_MAX_BYTES) {
+            throw new RuntimeException('El archivo supera el tamaño máximo permitido (2 MB).');
+        }
+
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file($file['tmp_name']) ?: '';
+        $allowedTypes = ['image/jpeg' => 'jpg', 'image/png' => 'png'];
+
+        if (!isset($allowedTypes[$mime])) {
+            throw new RuntimeException('Solo se permiten archivos JPG y PNG para el reposo médico.');
+        }
+
+        $uploadDir = dirname(__DIR__) . '/uploads/reposos';
+        if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true) && !is_dir($uploadDir)) {
+            throw new RuntimeException('No se pudo preparar el directorio de reposos.');
+        }
+
+        $extension = $allowedTypes[$mime];
+        $filename = 'reposo_' . $idEspecialista . '_' . bin2hex(random_bytes(8)) . '.' . $extension;
+        $destination = $uploadDir . '/' . $filename;
+
+        if (!move_uploaded_file($file['tmp_name'], $destination)) {
+            throw new RuntimeException('No se pudo guardar el archivo de reposo médico.');
+        }
+
+        $reposoArchivoRuta = 'uploads/reposos/' . $filename;
+    }
+
+    $db->beginTransaction();
+
+    // Al marcar entrada se limpia la hora de salida; en el resto de estados
+    // se registra la hora actual como salida/permiso.
+    $horaSalida = in_array($estado, ['Activo', 'Disponible'], true) ? null : date('H:i:s');
+
+    $update = $db->prepare(
+        'UPDATE especialista
+         SET disponibilidad = :estado_disponibilidad,
+             estado_asistencia = :estado_asistencia,
+             motivo_permiso = :motivo,
+             hora_salida_permiso = :hora_salida
+         WHERE id = :id'
+    );
+    $update->execute([
+        ':estado_disponibilidad' => $estado,
+        ':estado_asistencia' => $estado,
+        ':motivo' => $motivo,
+        ':hora_salida' => $horaSalida,
+        ':id' => $idEspecialista,
+    ]);
+
+    $insert = $db->prepare(
+        'INSERT INTO asistencia_historico
+            (id_especialista, tipo_movimiento, fecha, hora, fecha_inicio, fecha_fin_permiso, detalle, reposo_archivo)
+         VALUES
+            (:id, :movimiento, CURDATE(), CURTIME(), :fecha_inicio, :fecha_fin, :detalle, :archivo)'
+    );
+    $insert->execute([
+        ':id' => $idEspecialista,
+        ':movimiento' => $estado,
+        ':fecha_inicio' => $fechaDesde !== '' ? $fechaDesde : null,
+        ':fecha_fin' => $fechaHasta !== '' ? $fechaHasta : null,
+        ':detalle' => $motivo,
+        ':archivo' => $reposoArchivoRuta,
+    ]);
+
+    $db->commit();
+
+    audit_log($db, 'Actualización de Asistencia', 'Se actualizó el estatus a ' . $estado . '.');
+
+    flash('success', 'Estatus actualizado correctamente.');
+    redirect('control_personal.php');
+} catch (Throwable $exception) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    app_log('Error al actualizar asistencia', ['error' => $exception->getMessage()]);
+
+    if (isset($destination) && is_file($destination)) {
+        @unlink($destination);
+    }
+
+    flash('danger', $exception instanceof RuntimeException ? $exception->getMessage() : 'No se pudo actualizar el estatus.');
+    redirect('control_personal.php');
 }

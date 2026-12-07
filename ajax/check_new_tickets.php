@@ -1,22 +1,21 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../config/database.php';
 
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    echo json_encode(['error' => 'No autorizado']);
-    exit;
+if (!is_logged_in()) {
+    json_response(['error' => 'No autorizado'], 401);
 }
 
-$database = new Database();
-$db = $database->getConnection();
+if (!is_staff()) {
+    json_response(['error' => 'No autorizado'], 403);
+}
 
 try {
-    $stmt = $db->prepare("SELECT COUNT(*) AS total FROM solicitud WHERE estatus = 'ABIERTO'");
-    $stmt->execute();
+    $db = (new Database())->getConnection();
+    $stmt = $db->query("SELECT COUNT(*) FROM solicitud WHERE estatus = 'ABIERTO'");
     $count = (int) $stmt->fetchColumn();
-    echo json_encode(['open' => $count]);
-} catch (Exception $e) {
-    http_response_code(500);
-    echo json_encode(['error' => 'Error al consultar tickets', 'details' => $e->getMessage()]);
+    json_response(['open' => $count]);
+} catch (Throwable $exception) {
+    app_log('Error en check_new_tickets', ['error' => $exception->getMessage()]);
+    json_response(['error' => 'Error al consultar tickets'], 500);
 }

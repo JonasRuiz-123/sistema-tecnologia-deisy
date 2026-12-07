@@ -1,10 +1,9 @@
 <?php
-session_start();
-$_SESSION['user_id'] = 1;
-$_SESSION['user_type'] = 'especialista';
-$_SESSION['nombre'] = 'Prueba';
-$_GET['frecuencia'] = 'mensual';
-$_GET['desde'] = date('Y-m-01');
-$_GET['hasta'] = date('Y-m-t');
-require 'generate_reporte_pdf.php';
-?>
+/**
+ * Endpoint de depuración deshabilitado.
+ */
+
+http_response_code(404);
+header('Content-Type: text/plain; charset=UTF-8');
+echo 'No encontrado.';
+exit;

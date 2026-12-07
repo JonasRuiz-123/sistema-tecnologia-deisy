@@ -1,73 +1,121 @@
 <?php
-session_start();
-require_once 'config/database.php';
+require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/config/database.php';
 
-if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    redirect('login.php');
+}
+
+if (!rate_limit_hit('login', 10, 60)) {
+    flash('danger', 'Demasiados intentos. Espere un minuto antes de volver a intentar.');
+    redirect('login.php?error=clave_incorrecta');
+}
+
+verify_csrf();
+
+$db = null;
+
+try {
     $db = (new Database())->getConnection();
-    $user = $_POST['ci']; 
-    $pass = $_POST['password'];
+    $ci = normalize_ci($_POST['ci'] ?? '');
+    $password = (string) ($_POST['password'] ?? '');
 
-    // --- BUSQUEDA EN AMBAS TABLAS ---
-    $stmt = $db->prepare("SELECT id, especialista, rol, password FROM especialista WHERE ci = :ci");
-    $stmt->execute([':ci' => $user]);
-    $u = $stmt->fetch(PDO::FETCH_ASSOC);
-
-    $stmt2 = $db->prepare("SELECT ci, nombre, password FROM solicitante WHERE ci = :ci");
-    $stmt2->execute([':ci' => $user]);
-    $s = $stmt2->fetch(PDO::FETCH_ASSOC);
-
-    // --- AUDITORIA ---
-    $ip = $_SERVER['REMOTE_ADDR'] ?? 'Desconocida';
-    function log_auditoria($db, $tipo, $desc, $user, $ip) {
-        try {
-            $sql = "INSERT INTO auditoria_general (tipo_movimiento, descripcion, usuario, direccion_ip) VALUES (?, ?, ?, ?)";
-            $stmt = $db->prepare($sql);
-            $stmt->execute([$tipo, $desc, $user, $ip]);
-        } catch(Exception $e) {}
+    if ($ci === '' || $password === '') {
+        flash('danger', 'Debe indicar cédula y contraseña.');
+        redirect('login.php?error=clave_incorrecta');
     }
 
-    // 1. Si no existe en ninguna parte
-    if (!$u && !$s) {
-        log_auditoria($db, 'Login Fallido', 'Cédula no registrada', $user, $ip);
-        header("Location: login.php?error=no_registrado");
-        exit();
+    $stmt = $db->prepare(
+        'SELECT id, ci, especialista, rol, password, estatus_cuenta, intentos_fallidos, ultimo_intento_fallido
+         FROM especialista WHERE ci = :ci LIMIT 1'
+    );
+    $stmt->execute([':ci' => $ci]);
+    $staff = $stmt->fetch();
+
+    $stmt = $db->prepare(
+        'SELECT ci, nombre, password, estatus_cuenta, intentos_fallidos, ultimo_intento_fallido
+         FROM solicitante WHERE ci = :ci LIMIT 1'
+    );
+    $stmt->execute([':ci' => $ci]);
+    $requester = $stmt->fetch();
+
+    if (!$staff && !$requester) {
+        audit_log($db, 'Login Fallido', 'Intento de acceso con cédula no registrada.', $ci, client_ip());
+        flash('danger', 'Cédula o contraseña incorrecta.');
+        redirect('login.php?error=clave_incorrecta');
     }
 
-    // 2. Si es especialista
-    if ($u) {
-        if (password_verify($pass, $u['password'])) {
-            $_SESSION['user_id'] = $u['id']; 
-            $_SESSION['nombre'] = $u['especialista']; 
-            $_SESSION['rol'] = $u['rol'];
-            $_SESSION['user_type'] = 'especialista'; 
-            log_auditoria($db, 'Inicio de Sesión', 'Acceso exitoso al sistema (Especialista)', $u['especialista'], $ip);
-            header("Location: views/home_especialista.php"); 
-            exit();
+    $account = $staff ?: $requester;
+    $userType = $staff ? 'especialista' : 'solicitante';
+    $displayName = $staff ? $staff['especialista'] : $requester['nombre'];
+
+    $attempts = (int) ($account['intentos_fallidos'] ?? 0);
+    $lastAttempt = $account['ultimo_intento_fallido'] ?? null;
+    $locked = false;
+
+    if ($attempts >= LOGIN_MAX_ATTEMPTS && $lastAttempt !== null) {
+        $last = strtotime((string) $lastAttempt);
+        if ($last !== false && (time() - $last) < (LOGIN_LOCK_MINUTES * 60)) {
+            $locked = true;
         }
     }
 
-    // 3. Si es solicitante
-    if ($s) {
-        if (empty($s['password'])) {
-            // Está en la base de datos pero nunca se ha registrado para crear contraseña
-            log_auditoria($db, 'Login Fallido', 'Usuario sin contraseña registrada', $s['nombre'], $ip);
-            header("Location: login.php?error=sin_clave");
-            exit();
-        }
-        if (password_verify($pass, $s['password'])) {
-            $_SESSION['user_id'] = $s['ci'];
-            $_SESSION['nombre'] = $s['nombre'];
-            $_SESSION['rol'] = 'Solicitante';
-            $_SESSION['user_type'] = 'solicitante';
-            log_auditoria($db, 'Inicio de Sesión', 'Acceso exitoso al sistema (Solicitante)', $s['nombre'], $ip);
-            header("Location: index_solicitante.php");
-            exit();
-        }
+    if ($locked) {
+        audit_log($db, 'Login Bloqueado', 'Cuenta bloqueada temporalmente por intentos fallidos.', $displayName, client_ip());
+        flash('danger', 'Cuenta bloqueada temporalmente. Intente de nuevo en ' . LOGIN_LOCK_MINUTES . ' minutos.');
+        redirect('login.php?error=bloqueado');
     }
 
-    // 4. Si existe pero la contraseña no coincide
-    $attempt_user = $u ? $u['especialista'] : ($s ? $s['nombre'] : $user);
-    log_auditoria($db, 'Login Fallido', 'Contraseña incorrecta', $attempt_user, $ip);
-    header("Location: login.php?error=clave_incorrecta");
-    exit();
+    if (($account['estatus_cuenta'] ?? '') !== 'Activo') {
+        audit_log($db, 'Login Fallido', 'Cuenta inactiva o pendiente.', $displayName, client_ip());
+        flash('danger', 'La cuenta no está activa. Contacte a la oficina de tecnología.');
+        redirect('login.php?error=clave_incorrecta');
+    }
+
+    $hash = (string) ($account['password'] ?? '');
+    if ($hash === '' || !password_verify($password, $hash)) {
+        $failSql = $staff
+            ? 'UPDATE especialista SET intentos_fallidos = intentos_fallidos + 1, ultimo_intento_fallido = NOW() WHERE id = :id'
+            : 'UPDATE solicitante SET intentos_fallidos = intentos_fallidos + 1, ultimo_intento_fallido = NOW() WHERE ci = :id';
+
+        $fail = $db->prepare($failSql);
+        $fail->execute([':id' => $staff ? $staff['id'] : $requester['ci']]);
+
+        audit_log($db, 'Login Fallido', 'Contraseña incorrecta.', $displayName, client_ip());
+        flash('danger', 'Cédula o contraseña incorrecta.');
+        redirect('login.php?error=clave_incorrecta');
+    }
+
+    // Éxito: limpiar intentos y regenerar sesión.
+    $resetSql = $staff
+        ? 'UPDATE especialista SET intentos_fallidos = 0, ultimo_intento_fallido = NULL WHERE id = :id'
+        : 'UPDATE solicitante SET intentos_fallidos = 0, ultimo_intento_fallido = NULL WHERE ci = :id';
+
+    $reset = $db->prepare($resetSql);
+    $reset->execute([':id' => $staff ? $staff['id'] : $requester['ci']]);
+
+    if ($staff) {
+        session_login([
+            'id' => (int) $staff['id'],
+            'ci' => (string) ($staff['ci'] ?? ''),
+            'nombre' => (string) $staff['especialista'],
+            'rol' => (string) $staff['rol'],
+            'user_type' => 'especialista',
+        ]);
+    } else {
+        session_login([
+            'id' => (string) $requester['ci'],
+            'ci' => (string) $requester['ci'],
+            'nombre' => (string) $requester['nombre'],
+            'rol' => 'Solicitante',
+            'user_type' => 'solicitante',
+        ]);
+    }
+
+    audit_log($db, 'Inicio de Sesión', 'Acceso exitoso al sistema (' . $userType . ').', $displayName, client_ip());
+    redirect(home_url());
+} catch (Throwable $exception) {
+    app_log('Error en validar_login', ['error' => $exception->getMessage()]);
+    flash('danger', 'No se pudo procesar el inicio de sesión. Intente de nuevo.');
+    redirect('login.php?error=clave_incorrecta');
 }

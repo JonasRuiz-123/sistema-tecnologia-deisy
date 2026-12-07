@@ -1,13 +1,12 @@
 <?php
-session_start();
-if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
-    exit();
-}
+require_once __DIR__ . '/includes/bootstrap.php';
 
-$rol_sesion = $_SESSION['rol'];
-$nombre_usuario = $_SESSION['nombre'] ?? 'Usuario';
-$v_param = ($rol_sesion === 'Solicitante') ? 'ext' : 'int';
+require_login();
+
+$user = current_user();
+$rol_sesion = (string) ($user['rol'] ?? '');
+$nombre_usuario = (string) ($user['nombre'] ?? 'Usuario');
+$v_param = is_solicitante() ? 'ext' : 'int';
 ?>
 <!DOCTYPE html>
 <html lang="es">

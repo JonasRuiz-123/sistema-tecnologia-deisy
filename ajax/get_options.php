@@ -1,33 +1,87 @@
 <?php
-header('Content-Type: application/json; charset=utf-8');
+require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../config/database.php';
+
+require_login();
+
+header('Content-Type: application/json; charset=UTF-8');
+ini_set('display_errors', '0');
+
+set_exception_handler(static function (Throwable $exception): void {
+    app_log('Error en get_options', ['error' => $exception->getMessage()]);
+    json_response(['error' => 'No se pudieron cargar las opciones.'], 500);
+});
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    json_response(['error' => 'Método no permitido.'], 405);
+}
+
+if (!verify_csrf(false)) {
+    json_response(['error' => 'Sesión expirada. Recargue la página.'], 419);
+}
+
 $database = new Database();
 $db = $database->getConnection();
 
-$area = $_POST['area'] ?? '';
+$area = (string) ($_POST['area'] ?? '');
+
+if ($area === '' || !array_key_exists($area, area_specialty_map())) {
+    json_response(['error' => 'Área no válida.'], 422);
+}
 
 function getItemsFromDatabase(PDO $db, string $table, string $column, array $items): array
 {
-    $results = [];
-    if (empty($items)) {
-        return $results;
+    $allowed = [
+        'tipo' => 'tipo',
+        'marca' => 'marca',
+    ];
+
+    if (!isset($allowed[$table]) || $allowed[$table] !== $column || $items === []) {
+        return [];
     }
 
-    $placeholders = implode(',', array_fill(0, count($items), '?'));
-    $stmt = $db->prepare("SELECT id, $column FROM $table WHERE $column IN ($placeholders)");
-    $stmt->execute($items);
     $existing = [];
-    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-        $existing[trim($row[$column])] = $row['id'];
+    foreach ($db->query("SELECT id, $column FROM $table")->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $existing[mb_strtolower(trim((string) $row[$column]))] = [
+            'id' => (int) $row['id'],
+            'label' => (string) $row[$column],
+        ];
     }
+
+    $results = [];
+    // La clave única del catálogo puede ser insensible a mayúsculas y acentos.
+    // ON DUPLICATE KEY UPDATE devuelve el ID existente sin lanzar un error fatal.
+    $insert = $db->prepare(
+        "INSERT INTO $table ($column) VALUES (:value)
+         ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)"
+    );
+    $lookup = $db->prepare("SELECT id, $column FROM $table WHERE LOWER($column) = LOWER(:value) LIMIT 1");
 
     foreach ($items as $item) {
-        if (!isset($existing[$item])) {
-            $insert = $db->prepare("INSERT INTO $table ($column) VALUES (:value)");
-            $insert->execute([':value' => $item]);
-            $existing[$item] = $db->lastInsertId();
+        $item = trim((string) $item);
+        if ($item === '') {
+            continue;
         }
-        $results[] = ['id' => $existing[$item], $column => $item];
+
+        $key = mb_strtolower($item);
+
+        if (!isset($existing[$key])) {
+            $insert->execute([':value' => $item]);
+            $idInsertado = (int) $db->lastInsertId();
+
+            if ($idInsertado <= 0) {
+                $lookup->execute([':value' => $item]);
+                $row = $lookup->fetch(PDO::FETCH_ASSOC);
+                if (!$row) {
+                    continue;
+                }
+                $existing[$key] = ['id' => (int) $row['id'], 'label' => (string) $row[$column]];
+            } else {
+                $existing[$key] = ['id' => $idInsertado, 'label' => $item];
+            }
+        }
+
+        $results[] = ['id' => $existing[$key]['id'], $column => $existing[$key]['label']];
     }
 
     return $results;
@@ -44,46 +98,10 @@ if ($area === 'SIGA') {
         'Viáticos'
     ];
 
-    $types = [];
-    $brands = [];
-
-    if ($db) {
-        $placeholders = implode(',', array_fill(0, count($sigaOptions), '?'));
-
-        $stmtTipo = $db->prepare("SELECT id, tipo FROM tipo WHERE tipo IN ($placeholders)");
-        $stmtTipo->execute($sigaOptions);
-        $existingTipos = [];
-        foreach ($stmtTipo->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $existingTipos[trim($row['tipo'])] = $row['id'];
-        }
-
-        foreach ($sigaOptions as $label) {
-            if (!isset($existingTipos[$label])) {
-                $insert = $db->prepare('INSERT INTO tipo (tipo) VALUES (:tipo)');
-                $insert->execute([':tipo' => $label]);
-                $existingTipos[$label] = $db->lastInsertId();
-            }
-            $types[] = ['id' => $existingTipos[$label], 'tipo' => $label];
-        }
-
-        $stmtMarca = $db->prepare("SELECT id, marca FROM marca WHERE marca IN ($placeholders)");
-        $stmtMarca->execute($sigaOptions);
-        $existingMarcas = [];
-        foreach ($stmtMarca->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $existingMarcas[trim($row['marca'])] = $row['id'];
-        }
-
-        foreach ($sigaOptions as $label) {
-            if (!isset($existingMarcas[$label])) {
-                $insert = $db->prepare('INSERT INTO marca (marca) VALUES (:marca)');
-                $insert->execute([':marca' => $label]);
-                $existingMarcas[$label] = $db->lastInsertId();
-            }
-            $brands[] = ['id' => $existingMarcas[$label], 'marca' => $label];
-        }
-    }
-
-    echo json_encode(['types' => $types, 'brands' => $brands]);
+    echo json_encode([
+        'types' => getItemsFromDatabase($db, 'tipo', 'tipo', $sigaOptions),
+        'brands' => getItemsFromDatabase($db, 'marca', 'marca', $sigaOptions),
+    ]);
     exit;
 }
 

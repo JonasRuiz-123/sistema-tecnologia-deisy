@@ -1,32 +1,28 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../config/database.php';
 
-// 1. SEGURIDAD: Control de acceso para especialistas
-if (!isset($_SESSION['user_id']) || $_SESSION['user_type'] !== 'especialista') {
-    header("Location: ../login.php"); 
-    exit();
+require_login();
+
+if (!is_staff()) {
+    redirect('../index_solicitante.php');
 }
 
-// 2. CONEXIÓN
-require_once '../config/database.php';
+$user = current_user();
 $db = (new Database())->getConnection();
 
-// 3. LÓGICA DINÁMICA PARA EL TÍTULO
-$nombre_usuario = $_SESSION['nombre'];
-$titulo_dinamico = "ESPECIALISTA"; // Valor por defecto
+$nombre_usuario = (string) ($user['nombre'] ?? 'Especialista');
+$titulo_dinamico = 'ESPECIALISTA';
 
-if ($db) {
-    // Buscamos el área específica (Gerente, Coordinadora, Desarrollo) en la tabla especialista
-    $query = "SELECT area_especifica FROM especialista WHERE especialista = :nombre LIMIT 1";
-    $stmt = $db->prepare($query);
-    $stmt->bindParam(':nombre', $nombre_usuario);
-    $stmt->execute();
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    
-    if ($row && !empty($row['area_especifica'])) {
-        $titulo_dinamico = $row['area_especifica'];
-    }
+$stmt = $db->prepare('SELECT area_especifica FROM especialista WHERE id = :id LIMIT 1');
+$stmt->execute([':id' => (int) $user['id']]);
+$row = $stmt->fetch();
+
+if ($row && !empty($row['area_especifica'])) {
+    $titulo_dinamico = (string) $row['area_especifica'];
 }
+
+$esJefeSesion = is_jefe();
 ?>
 
 <!DOCTYPE html>
@@ -234,7 +230,7 @@ if ($db) {
             <div><span>Sistema de Gestión de Incidencias</span></div>
             <div class="user-dropdown">
                 <button class="user-dropdown-btn">
-                    <span>Bienvenido(a): <strong><?php echo htmlspecialchars($_SESSION['nombre']); ?></strong></span>
+                    <span>Bienvenido(a): <strong><?php echo e($nombre_usuario); ?></strong></span>
                     <span style="font-size: 10px; margin-left:8px;">▼</span>
                 </button>
                 <div class="user-dropdown-content">
@@ -265,7 +261,7 @@ if ($db) {
             </div>
 
             <!-- Bloque restringido: Solo para usuarios con rol 'Jefe' -->
-            <?php if (isset($_SESSION['rol']) && $_SESSION['rol'] == 'Jefe'): ?>
+            <?php if ($esJefeSesion): ?>
                 <div class="opcion-modulo">
                     <a href="dashboard.php">
                         <img src="../img/estadisticas2.png" alt="Reportes">
@@ -292,7 +288,7 @@ if ($db) {
         </div> <!-- .container -->
     </div> <!-- .wrapper -->
 
-    <?php if (isset($_SESSION['rol']) && $_SESSION['rol'] !== 'Solicitante'): ?>
+    <?php if (is_staff()): ?>
     <div id="specialistNotification" class="specialist-notification" role="status" aria-live="polite">
         <div class="specialist-notification-content">
             <div>
@@ -315,7 +311,7 @@ if ($db) {
         <p style="margin:0;">Desarrollado por el Departamento de Tecnología e Información © 2026</p>
     </footer>
 
-    <?php if (isset($_SESSION['rol']) && $_SESSION['rol'] !== 'Solicitante'): ?>
+    <?php if (is_staff()): ?>
     <script>
         (function() {
             var notificationBar = document.getElementById('specialistNotification');

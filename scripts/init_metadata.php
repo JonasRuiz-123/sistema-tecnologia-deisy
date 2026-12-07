@@ -1,4 +1,5 @@
 <?php
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 /**
  * scripts/init_metadata.php
  * Ejecuta la creación de la tabla de metadatos.
