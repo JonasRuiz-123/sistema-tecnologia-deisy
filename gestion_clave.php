@@ -5,49 +5,67 @@ require_once __DIR__ . '/includes/bootstrap.php';
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FONDAS - Recuperar / Activar Cuenta</title>
-    <style>
-        body, html { height: 100%; margin: 0; font-family: 'Segoe UI', sans-serif; overflow: hidden; }
-        .bg { background-image: url("img/logo5.png"); height: 100%; background-position: center; background-size: cover; display: flex; justify-content: center; align-items: center; }
-        .box { background: rgba(255, 255, 255, 0.95); width: 400px; padding: 40px; border-radius: 10px; text-align: center; box-shadow: 0 15px 35px rgba(0,0,0,0.4); }
-        h3 { color: #2e7d32; text-transform: uppercase; margin-bottom: 15px; }
-        .instrucciones { font-size: 13px; color: #666; margin-bottom: 25px; line-height: 1.4; }
-        .instrucciones strong { color: #2e7d32; }
-        input { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
-        .btn-verde { background: #2e7d32; color: white; border: none; padding: 14px; width: 100%; border-radius: 5px; cursor: pointer; font-weight: bold; margin-top: 15px; transition: 0.3s; }
-        .btn-verde:hover { background: #1b5e20; }
-        .alerta { padding: 10px; border-radius: 5px; margin-bottom: 12px; font-size: 13px; font-weight: bold; }
-        .alerta-danger { background: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
-        .alerta-success { background: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; }
-    </style>
+    <link rel="stylesheet" href="assets/theme/fondas-ui.css">
+    <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
 </head>
-<body>
-    <div class="bg">
-        <div class="box">
-            <img src="img/logo1.png" style="width: 150px; margin-bottom: 20px;" alt="FONDAS">
+<body class="f-body">
+    <main class="f-auth" style="background-image: url('img/logo5.png');">
+        <div class="f-auth__panel">
+            <img src="img/logo1.png" alt="FONDAS" class="f-auth__logo">
 
-            <h3>Recuperar / Activar</h3>
+            <h1 class="f-auth__title">Recuperar / Activar cuenta</h1>
+            <p class="f-auth__subtitle">Verifique sus datos para restablecer el acceso.</p>
 
             <?php foreach (flashes() as $flash): ?>
-                <div class="alerta <?php echo $flash['type'] === 'success' ? 'alerta-success' : 'alerta-danger'; ?>">
-                    <?php echo e($flash['message']); ?>
+                <?php
+                $flashType = (string) ($flash['type'] ?? 'info');
+                $alertClass = in_array($flashType, ['success', 'warning', 'danger'], true)
+                    ? 'f-alert--' . $flashType
+                    : 'f-alert--info';
+                ?>
+                <div class="f-alert <?php echo $alertClass; ?>" role="alert">
+                    <i class="fas <?php echo $flashType === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation'; ?>" aria-hidden="true"></i>
+                    <p><?php echo e($flash['message']); ?></p>
                 </div>
             <?php endforeach; ?>
 
-            <div class="instrucciones">
-                Ingrese su Cédula y su dato de validación:<br>
-                <strong>(ID para Especialistas o Extensión para Solicitantes)</strong>
+            <div class="f-alert f-alert--info" role="note">
+                <i class="fas fa-circle-info" aria-hidden="true"></i>
+                <p>Ingrese su cédula y su dato de validación:<br><strong>correo registrado para especialistas o extensión para solicitantes.</strong><br>
+                   Si no tiene correo registrado, contacte a la oficina de tecnología.</p>
             </div>
 
             <form action="procesar_recuperacion.php" method="POST">
                 <?php echo csrf_field(); ?>
-                <input type="text" name="ci" placeholder="Cédula de Identidad" pattern="[0-9]+" title="Solo números" required>
-                <input type="text" name="verificacion" placeholder="ID o Extensión (Ej: 32 o 5006)" required>
-                <button type="submit" class="btn-verde">VERIFICAR DATOS</button>
+
+                <div class="f-field">
+                    <label class="f-label" for="ci">Cédula de identidad</label>
+                    <input type="text" id="ci" name="ci" class="f-input" placeholder="Ej: 12345678"
+                           inputmode="numeric" pattern="[0-9]+" title="Solo números" autocomplete="username"
+                           autofocus required>
+                </div>
+
+                <div class="f-field">
+                    <label class="f-label" for="verificacion">Dato de validación</label>
+                    <input type="text" id="verificacion" name="verificacion" class="f-input"
+                           placeholder="Correo o extensión" autocomplete="off" required>
+                    <p class="f-hint">Especialistas: correo registrado. Solicitantes: extensión telefónica.</p>
+                </div>
+
+                <button type="submit" class="f-btn f-btn--primary f-btn--lg f-btn--block">
+                    <i class="fas fa-shield-halved" aria-hidden="true"></i>
+                    Verificar datos
+                </button>
             </form>
 
-            <a href="login.php" style="display:block; margin-top:20px; color:#2e7d32; font-size:13px; text-decoration:none; font-weight:500;">← Volver al inicio</a>
+            <div class="f-auth__footer">
+                <a href="login.php"><i class="fas fa-arrow-left" aria-hidden="true"></i> Volver al inicio de sesión</a>
+            </div>
         </div>
-    </div>
+    </main>
+
+    <script src="assets/theme/fondas-ui.js"></script>
 </body>
 </html>

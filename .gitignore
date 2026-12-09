@@ -2,12 +2,20 @@
 .env
 logs/*.log
 logs/*.txt
+logs/*.json
 
 # Archivos subidos por usuarios
 uploads/reposos/*
 !uploads/reposos/.gitkeep
+uploads/adjuntos/*
+!uploads/adjuntos/.gitkeep
 
-# Respaldos locales
+# Respaldos locales y volcados de base de datos
+backups/*
+!backups/.htaccess
+!backups/.gitkeep
+*.sql
+!database/migrations/*.sql
 *.sql.gz
 *.dump
 

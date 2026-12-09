@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
 
         if (!valid_password($password)) {
-            json_response(['status' => 'error', 'message' => 'La contraseña debe tener al menos 8 caracteres.'], 422);
+            json_response(['status' => 'error', 'message' => password_policy_error($password) ?? 'La contraseña no cumple la política de seguridad.'], 422);
         }
 
         if ($password !== $passwordConf) {
@@ -132,301 +132,296 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     <meta charset="UTF-8">
     <meta name="csrf-token" content="<?php echo e(csrf_token()); ?>">
     <meta name="google" content="notranslate">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Registro de Usuario - FONDAS</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="assets/theme/fondas-ui.css">
+    <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.css">
+    <script src="assets/vendor/sweetalert2/sweetalert2.all.min.js"></script>
     <style>
-        body { 
-            background-image: url("img/logo4.png");
-            background-position: center;
-            background-repeat: no-repeat;
-            background-size: cover;
-            height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-family: 'Outfit', 'Segoe UI', Tahoma, sans-serif;
-            margin: 0;
-            overflow: hidden;
-        }
-
-        @keyframes fadeInUp {
-            from { opacity: 0; transform: translateY(30px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
+        .registro-auth { justify-content: center; padding: 22px; overflow-y: auto; }
         .registro-box {
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.1));
-            width: 100%;
-            max-width: 500px;
-            padding: 45px;
-            border-radius: 24px;
-            box-shadow: 0 25px 50px rgba(0,0,0,0.5);
-            backdrop-filter: blur(16px);
-            border: 1px solid rgba(255, 255, 255, 0.4);
-            animation: fadeInUp 0.8s ease-out;
+            width: min(540px, 100%);
+            max-height: none;
+            padding: 34px 32px 30px;
         }
-
-        .logo-top {
-            width: 160px;
-            margin-bottom: 30px;
-            display: block;
-            margin-left: auto;
-            margin-right: auto;
-            filter: drop-shadow(0 0 15px rgba(255, 255, 255, 0.9));
+        .registro-box .f-auth__logo { width: 142px; margin-bottom: 10px; }
+        .registro-box .f-auth__subtitle { margin-bottom: 18px; }
+        .registro-box .form-label { color: #fff; }
+        .registro-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 14px;
         }
-
-        .form-label {
-            color: #ffffff !important;
-            text-shadow: 1px 1px 3px rgba(0,0,0,0.3);
-            font-size: 13px;
-            letter-spacing: 0.5px;
-            margin-bottom: 6px;
+        .registro-box .f-field { margin-bottom: 14px; }
+        .registro-box .f-label { color: var(--f-green-900); }
+        .registro-box .f-input,
+        .registro-box .f-select { background: rgba(255, 255, 255, .94); }
+        .registro-box .f-input[readonly] { background: #eef5f1; }
+        .registro-box .f-input-group .f-btn { padding: 0 18px; }
+        .registro-box .f-strength { margin-top: 7px; }
+        .btn-help {
+            position: fixed;
+            right: 22px;
+            bottom: 22px;
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: linear-gradient(135deg, var(--f-green-600), var(--f-green-800));
+            color: #fff;
+            font-size: 1.2rem;
+            text-decoration: none;
+            box-shadow: 0 16px 34px rgba(23, 114, 69, .35);
+            border: 2px solid rgba(255, 255, 255, .7);
+            transition: transform .2s ease, box-shadow .2s ease;
+            z-index: 1000;
         }
-
-        .form-control {
-            background: rgba(255, 255, 255, 0.9) !important;
-            border: 1px solid transparent;
-            border-radius: 10px;
-            padding: 12px 15px;
-            transition: all 0.3s;
+        .btn-help:hover { transform: translateY(-3px) scale(1.03); color: #fff; box-shadow: 0 20px 40px rgba(23, 114, 69, .45); }
+        @media (max-width: 480px) {
+            .registro-box { padding: 26px 18px; }
+            .registro-grid { grid-template-columns: 1fr; }
         }
-
-        .form-control:focus {
-            background: #ffffff !important;
-            border-color: #2e7d32;
-            box-shadow: 0 0 15px rgba(46, 125, 50, 0.4);
-            transform: scale(1.01);
-        }
-
-        .btn-green {
-            background: linear-gradient(90deg, #2e7d32, #1b5e20);
-            color: white;
-            font-weight: 800;
-            border: none;
-            border-radius: 12px;
-            padding: 14px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            box-shadow: 0 10px 20px rgba(46, 125, 50, 0.3);
-            transition: 0.3s;
-        }
-
-        .btn-green:hover:not(:disabled) {
-            transform: translateY(-3px);
-            box-shadow: 0 15px 25px rgba(46, 125, 50, 0.5);
-            filter: brightness(1.1);
-        }
-
-        .btn-green:disabled { opacity: 0.6; cursor: not-allowed; }
-
-        #btnCNE {
-            border-radius: 0 10px 10px 0;
-            background-color: #2e7d32;
-            color: white;
-            border: none;
-            font-weight: bold;
-            padding: 0 20px;
-        }
-
-        #btnCNE:hover { background-color: #1b5e20; }
-        .spinner-border { width: 1rem; height: 1rem; display: none; }
     </style>
 </head>
-<body>
+<body class="f-body">
 
-<div class="registro-box">
-    <img src="img/logo1.png" alt="Logo FONDAS" class="logo-top">
-    <h4 class="text-center mb-4" style="color: #2e7d32; font-weight: bold;">Crear Cuenta</h4>
+    <main class="f-auth registro-auth" style="background-image: url('img/logo4.png');">
+        <div class="f-auth__panel registro-box">
+            <img src="img/logo1.png" alt="Logo FONDAS" class="f-auth__logo">
 
-    <form id="formRegistro" onsubmit="registrarUsuario(event)">
-        <label class="form-label fw-bold">Cédula de Identidad</label>
-        <div class="input-group mb-3">
-            <input type="text" id="cedula" class="form-control" inputmode="numeric" maxlength="15" pattern="[0-9]{5,15}" oninput="this.value = this.value.replace(/\D/g, '').slice(0, 15);" placeholder="Ej: 12345678" required>
-            <button class="btn btn-outline-secondary" type="button" id="btnCNE" onclick="consultarCNE()" title="Verificar datos">
-                <span class="spinner-border spinner-border-sm me-1" id="spinnerCNE"></span>
-                <i class="bi bi-search"></i>
-            </button>
-        </div>
+            <h1 class="f-auth__title">Crear cuenta</h1>
+            <p class="f-auth__subtitle">Valida tu identidad institucional y define tu contraseña de acceso.</p>
 
-        <div class="mb-3">
-            <label class="form-label fw-bold">Extensión Telefónica</label>
-            <input type="text" id="extension" class="form-control" inputmode="numeric" maxlength="10" oninput="this.value = this.value.replace(/\D/g, '').slice(0, 10);" placeholder="Ej: 5006" required>
-            <div class="form-text text-white small">Dato de validación asignado por la oficina de tecnología.</div>
-        </div>
+            <form id="formRegistro" onsubmit="registrarUsuario(event)">
+                <div class="f-field">
+                    <label class="f-label" for="cedula">Cédula de identidad</label>
+                    <div class="f-input-group">
+                        <input type="text" id="cedula" class="f-input" inputmode="numeric" maxlength="15"
+                               pattern="[0-9]{5,15}" oninput="this.value = this.value.replace(/\D/g, '').slice(0, 15);"
+                               placeholder="Ej: 12345678" autocomplete="username" required>
+                        <button class="f-btn f-btn--primary" type="button" id="btnCNE" onclick="consultarCNE()" title="Verificar datos">
+                            <span class="f-spinner" id="spinnerCNE" aria-hidden="true"></span>
+                            <i class="bi bi-search" aria-hidden="true"></i>
+                            <span>Verificar</span>
+                        </button>
+                    </div>
+                    <p class="f-hint">Usa la cédula registrada en la oficina de tecnología.</p>
+                </div>
 
-        <div class="mb-3">
-            <label class="form-label fw-bold">Nombre</label>
-            <input type="text" id="nombre" class="form-control bg-light" readonly required placeholder="Se autocompletará">
-        </div>
+                <div class="f-field">
+                    <label class="f-label" for="extension">Extensión telefónica</label>
+                    <input type="text" id="extension" class="f-input" inputmode="numeric" maxlength="10"
+                           oninput="this.value = this.value.replace(/\D/g, '').slice(0, 10);"
+                           placeholder="Ej: 5006" autocomplete="off" required>
+                    <p class="f-hint">Dato de validación asignado por la oficina de tecnología.</p>
+                </div>
 
-        <div class="mb-3">
-            <label class="form-label fw-bold">Gerencia / Ubicación</label>
-            <input type="text" id="ubicacion" class="form-control" required placeholder="Ej: Gerencia de Tecnología">
-        </div>
+                <div class="f-field">
+                    <label class="f-label" for="nombre">Nombre completo</label>
+                    <input type="text" id="nombre" class="f-input" readonly required placeholder="Se autocompletará al verificar">
+                </div>
 
-        <div class="row">
-            <div class="col-6 mb-3">
-                <label class="form-label fw-bold">Contraseña</label>
-                <input type="password" id="password" class="form-control" minlength="8" placeholder="Mín. 8 caracteres" required>
+                <div class="f-field">
+                    <label class="f-label" for="ubicacion">Gerencia / Ubicación</label>
+                    <input type="text" id="ubicacion" class="f-input" required placeholder="Ej: Gerencia de Tecnología">
+                </div>
+
+                <div class="registro-grid">
+                    <div class="f-field">
+                        <label class="f-label" for="password">Contraseña</label>
+                        <div class="f-input-wrap">
+                            <input type="password" id="password" class="f-input" minlength="10"
+                                   placeholder="Mín. 10 caracteres" autocomplete="new-password" required
+                                   data-password-strength="#regStrength">
+                            <button type="button" class="f-input-wrap__btn" data-password-toggle="#password"
+                                    aria-label="Mostrar u ocultar contraseña">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="f-field">
+                        <label class="f-label" for="password_conf">Confirmar contraseña</label>
+                        <div class="f-input-wrap">
+                            <input type="password" id="password_conf" class="f-input" minlength="10"
+                                   placeholder="Repita la clave" autocomplete="new-password" required>
+                            <button type="button" class="f-input-wrap__btn" data-password-toggle="#password_conf"
+                                    aria-label="Mostrar u ocultar contraseña">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="f-strength" id="regStrength">
+                    <div class="f-strength__track"><div class="f-strength__bar"></div></div>
+                    <div class="f-strength__text">Use al menos 10 caracteres, con mayúscula, minúscula y número.</div>
+                </div>
+
+                <button type="submit" class="f-btn f-btn--primary f-btn--lg f-btn--block" id="btnSubmit" disabled>
+                    <i class="fas fa-user-plus" aria-hidden="true"></i>
+                    Registrarme
+                </button>
+
+                <div class="f-auth__links" style="justify-content:center;margin-top:16px;margin-bottom:0;">
+                    <a href="login.php" onclick="confirmarVolver(event)">
+                        <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver al inicio de sesión
+                    </a>
+                </div>
+            </form>
+
+            <div class="f-auth__footer">
+                <strong>FONDAS</strong> · Departamento de Tecnología e Información<br>
+                Si sus datos no coinciden, acuda a la oficina de tecnología.
             </div>
-            <div class="col-6 mb-3">
-                <label class="form-label fw-bold">Confirmar</label>
-                <input type="password" id="password_conf" class="form-control" minlength="8" placeholder="Repita la clave" required>
-            </div>
         </div>
+    </main>
 
-        <button type="submit" class="btn btn-green w-100 py-2 mt-2" id="btnSubmit" disabled>REGISTRARME</button>
-        
-        <div class="text-center mt-3">
-            <a href="login.php" onclick="confirmarVolver(event)" class="text-decoration-none" style="color: #ffffff; font-size: 14px; text-shadow: 1px 1px 2px rgba(0,0,0,0.5);">← Volver al Login</a>
-        </div>
-    </form>
-</div>
+    <a href="manual_usuario_fondas.html?v=ext" class="btn-help" target="_blank" title="¿Necesitas ayuda? Ver manual" aria-label="Abrir manual de ayuda">
+        <i class="bi bi-question-lg" aria-hidden="true"></i>
+    </a>
 
-<script>
-let statePushed = false;
+    <script src="assets/theme/fondas-ui.js"></script>
+    <script>
+    let statePushed = false;
 
-document.getElementById('formRegistro').addEventListener('input', function() {
-    if (!statePushed) {
-        window.history.pushState({preventBack: true}, null, window.location.href);
-        statePushed = true;
+    document.getElementById('formRegistro').addEventListener('input', function() {
+        if (!statePushed) {
+            window.history.pushState({preventBack: true}, null, window.location.href);
+            statePushed = true;
+        }
+    });
+
+    window.onpopstate = function(e) {
+        if (statePushed) {
+            window.history.pushState({preventBack: true}, null, window.location.href);
+            Swal.fire({
+                title: '¿Está seguro de volver?',
+                text: "Hay datos sin guardar.",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#3085d6',
+                confirmButtonText: 'Sí, salir'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    statePushed = false;
+                    window.history.back();
+                }
+            });
+        }
+    };
+
+    function confirmarVolver(e) {
+        const ci = document.getElementById('cedula').value.trim();
+        if (ci) {
+            e.preventDefault();
+            Swal.fire({
+                title: '¿Está seguro?',
+                text: "Perderá su progreso.",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                confirmButtonText: 'Sí, volver'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    window.onpopstate = null;
+                    window.location.href = 'login.php';
+                }
+            });
+        }
     }
-});
 
-window.onpopstate = function(e) {
-    if (statePushed) {
-        window.history.pushState({preventBack: true}, null, window.location.href);
-        Swal.fire({
-            title: '¿Está seguro de volver?',
-            text: "Hay datos sin guardar.",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#d33',
-            cancelButtonColor: '#3085d6',
-            confirmButtonText: 'Sí, salir'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                statePushed = false;
-                window.history.back();
+    function consultarCNE() {
+        const ci = document.getElementById('cedula').value.trim();
+        const extension = document.getElementById('extension').value.trim();
+        if (!ci) {
+            Swal.fire('Atención', 'Ingrese una cédula primero.', 'warning');
+            return;
+        }
+        if (!extension) {
+            Swal.fire('Atención', 'Ingrese su extensión telefónica.', 'warning');
+            document.getElementById('extension').focus();
+            return;
+        }
+
+        const btn = document.getElementById('btnCNE');
+        const spinner = document.getElementById('spinnerCNE');
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+        spinner.style.display = 'inline-block';
+
+        const fd = new FormData();
+        fd.append('_csrf', document.querySelector('meta[name="csrf-token"]').content);
+        fd.append('action', 'consultar_cne');
+        fd.append('cedula', ci);
+        fd.append('extension', extension);
+
+        fetch('registro_usuario.php', {
+            method: 'POST',
+            body: fd
+        })
+        .then(res => res.json())
+        .then(data => {
+            btn.disabled = false;
+            btn.classList.remove('is-loading');
+            spinner.style.display = 'none';
+
+            if (data.status === 'success') {
+                document.getElementById('nombre').value = data.data.nombre;
+                document.getElementById('nombre').readOnly = true;
+                document.getElementById('nombre').classList.add('bg-light');
+                document.getElementById('btnSubmit').disabled = false;
+                Swal.fire({ icon: 'success', title: 'Verificado', text: 'Identidad validada.', timer: 1500, showConfirmButton: false });
+                document.getElementById('ubicacion').focus();
+            } else {
+                document.getElementById('nombre').value = '';
+                document.getElementById('btnSubmit').disabled = true;
+                Swal.fire({ icon: 'warning', title: 'No se pudo verificar', text: data.message || 'Verifique sus datos.', confirmButtonColor: '#2e7d32' });
             }
-        });
-    }
-};
-
-function confirmarVolver(e) {
-    const ci = document.getElementById('cedula').value.trim();
-    if (ci) {
-        e.preventDefault();
-        Swal.fire({
-            title: '¿Está seguro?',
-            text: "Perderá su progreso.",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#d33',
-            confirmButtonText: 'Sí, volver'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                window.onpopstate = null;
-                window.location.href = 'login.php';
-            }
-        });
-    }
-}
-
-function consultarCNE() {
-    const ci = document.getElementById('cedula').value.trim();
-    const extension = document.getElementById('extension').value.trim();
-    if (!ci) {
-        Swal.fire('Atención', 'Ingrese una cédula primero.', 'warning');
-        return;
-    }
-    if (!extension) {
-        Swal.fire('Atención', 'Ingrese su extensión telefónica.', 'warning');
-        document.getElementById('extension').focus();
-        return;
-    }
-
-    const btn = document.getElementById('btnCNE');
-    const spinner = document.getElementById('spinnerCNE');
-    btn.disabled = true;
-    spinner.style.display = 'inline-block';
-
-    const fd = new FormData();
-    fd.append('_csrf', document.querySelector('meta[name="csrf-token"]').content);
-    fd.append('action', 'consultar_cne');
-    fd.append('cedula', ci);
-    fd.append('extension', extension);
-
-    fetch('registro_usuario.php', {
-        method: 'POST',
-        body: fd
-    })
-    .then(res => res.json())
-    .then(data => {
-        btn.disabled = false;
-        spinner.style.display = 'none';
-
-        if (data.status === 'success') {
-            document.getElementById('nombre').value = data.data.nombre;
-            document.getElementById('nombre').readOnly = true;
-            document.getElementById('nombre').classList.add('bg-light');
-            document.getElementById('btnSubmit').disabled = false;
-            Swal.fire({ icon: 'success', title: 'Verificado', text: 'Identidad validada.', timer: 1500, showConfirmButton: false });
-            document.getElementById('ubicacion').focus();
-        } else {
-            document.getElementById('nombre').value = '';
+        })
+        .catch(err => {
+            btn.disabled = false;
+            btn.classList.remove('is-loading');
+            spinner.style.display = 'none';
             document.getElementById('btnSubmit').disabled = true;
-            Swal.fire({ icon: 'warning', title: 'No se pudo verificar', text: data.message || 'Verifique sus datos.', confirmButtonColor: '#2e7d32' });
-        }
-    })
-    .catch(err => {
-        btn.disabled = false;
-        spinner.style.display = 'none';
-        document.getElementById('btnSubmit').disabled = true;
-        Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo validar la identidad. Intente de nuevo.', confirmButtonColor: '#2e7d32' });
-    });
-}
-
-function registrarUsuario(e) {
-    e.preventDefault();
-    if (document.getElementById('btnSubmit').disabled) {
-        return;
+            Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo validar la identidad. Intente de nuevo.', confirmButtonColor: '#2e7d32' });
+        });
     }
 
-    const fd = new FormData();
-    fd.append('_csrf', document.querySelector('meta[name="csrf-token"]').content);
-    fd.append('action', 'registrar');
-    fd.append('cedula', document.getElementById('cedula').value.trim());
-    fd.append('extension', document.getElementById('extension').value.trim());
-    fd.append('nombre', document.getElementById('nombre').value.trim());
-    fd.append('ubicacion', document.getElementById('ubicacion').value.trim());
-    fd.append('password', document.getElementById('password').value);
-    fd.append('password_conf', document.getElementById('password_conf').value);
-
-    document.getElementById('btnSubmit').disabled = true;
-    fetch('registro_usuario.php', { method: 'POST', body: fd })
-    .then(res => res.json())
-    .then(data => {
-        if (data.status === 'success') {
-            Swal.fire({ icon: 'success', title: 'Registro Exitoso', confirmButtonColor: '#2e7d32' }).then(() => { window.location.href = 'login.php'; });
-        } else {
-            document.getElementById('btnSubmit').disabled = false;
-            Swal.fire('Error', data.message, 'error');
+    function registrarUsuario(e) {
+        e.preventDefault();
+        if (document.getElementById('btnSubmit').disabled) {
+            return;
         }
-    })
-    .catch(err => {
-        document.getElementById('btnSubmit').disabled = false;
-        Swal.fire('Error', 'Error al procesar.', 'error');
-    });
-}
-</script>
 
-<!-- Botón flotante de ayuda -->
-<a href="manual_usuario_fondas.html?v=ext" style="position: fixed; bottom: 25px; right: 25px; background-color: #2e7d32; color: white; width: 55px; height: 55px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 26px; text-decoration: none; box-shadow: 0 4px 15px rgba(46, 125, 50, 0.4); z-index: 1000;" target="_blank" title="¿Necesitas ayuda? Ver Manual">
-    <i class="bi bi-question-lg"></i>
-</a>
+        const fd = new FormData();
+        fd.append('_csrf', document.querySelector('meta[name="csrf-token"]').content);
+        fd.append('action', 'registrar');
+        fd.append('cedula', document.getElementById('cedula').value.trim());
+        fd.append('extension', document.getElementById('extension').value.trim());
+        fd.append('nombre', document.getElementById('nombre').value.trim());
+        fd.append('ubicacion', document.getElementById('ubicacion').value.trim());
+        fd.append('password', document.getElementById('password').value);
+        fd.append('password_conf', document.getElementById('password_conf').value);
 
+        document.getElementById('btnSubmit').disabled = true;
+        fetch('registro_usuario.php', { method: 'POST', body: fd })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') {
+                Swal.fire({ icon: 'success', title: 'Registro Exitoso', confirmButtonColor: '#2e7d32' }).then(() => { window.location.href = 'login.php'; });
+            } else {
+                document.getElementById('btnSubmit').disabled = false;
+                Swal.fire('Error', data.message, 'error');
+            }
+        })
+        .catch(err => {
+            document.getElementById('btnSubmit').disabled = false;
+            Swal.fire('Error', 'Error al procesar.', 'error');
+        });
+    }
+    </script>
 </body>
 </html>

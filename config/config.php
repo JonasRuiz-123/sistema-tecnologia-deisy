@@ -1,10 +1,5 @@
 <?php
-/**
- * Configuración central del sistema FONDAS.
- *
- * Lee variables desde el archivo .env de la raíz del proyecto y expone
- * constantes con valores seguros por defecto para el entorno local.
- */
+/* Configuración central del sistema FONDAS. */
 
 if (!function_exists('fondas_load_env')) {
     function fondas_load_env(string $path): void

@@ -1,8 +1,5 @@
 <?php
-/**
- * models/Metadata.php
- * Modelo para gestionar metadatos dinámicos en la base de datos.
- */
+/* models/Metadata.php, modelo para gestionar metadatos dinamicos en la base de datos. */
 
 class Metadata {
     private $db;
@@ -12,9 +9,7 @@ class Metadata {
         $this->db = $db;
     }
 
-    /**
-     * Crea la tabla de metadatos si no existe.
-     */
+    /*Crea la tabla de metadatos si no existe. */
     public function setupTable() {
         $sql = "CREATE TABLE IF NOT EXISTS {$this->table} (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -30,9 +25,7 @@ class Metadata {
         return $this->db->exec($sql);
     }
 
-    /**
-     * Guarda o actualiza un metadato.
-     */
+    /* Guarda o actualiza un metadato. */
     public function set($entity_type, $entity_id, $key, $value) {
         $sql = "INSERT INTO {$this->table} (entity_type, entity_id, meta_key, meta_value) 
                 VALUES (:type, :id, :key, :value)
@@ -47,9 +40,7 @@ class Metadata {
         ]);
     }
 
-    /**
-     * Obtiene un metadato.
-     */
+    /* Obtiene un metadato. */
     public function get($entity_type, $entity_id, $key) {
         $sql = "SELECT meta_value FROM {$this->table} 
                 WHERE entity_type = :type AND entity_id = :id AND meta_key = :key LIMIT 1";

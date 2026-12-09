@@ -36,6 +36,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aceptar_id'])) {
         if ($update->rowCount() === 1) {
             audit_ticket($db, $idTicket, 'ABIERTO', 'EN PROCESO');
             audit_log($db, 'Ticket Aceptado', 'El técnico aceptó el ticket #' . $idTicket . '.');
+            $ticketCi = $db->prepare('SELECT ci FROM solicitud WHERE id = :id LIMIT 1');
+            $ticketCi->execute([':id' => $idTicket]);
+            notificar_ci(
+                $db,
+                (string) $ticketCi->fetchColumn(),
+                'Ticket #' . $idTicket . ' aceptado',
+                'Su solicitud fue tomada por ' . ($user['nombre'] ?? 'un técnico') . '.',
+                app_url('ticket_detalle.php?id=' . $idTicket)
+            );
             flash('success', 'Ticket #' . $idTicket . ' aceptado. Ahora está en proceso bajo su responsabilidad.');
         } else {
             flash('warning', 'El ticket #' . $idTicket . ' ya fue aceptado por otro técnico o cambió de estado.');
@@ -61,526 +70,350 @@ if ($esSolicitante) {
     $stmt = $db->prepare('SELECT area_especifica FROM especialista WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => (int) $user['id']]);
     $row = $stmt->fetch();
-    $info_perfil = "ÁREA: " . ($row['area_especifica'] ?? 'No definida');
+    $info_perfil = "Área: " . ($row['area_especifica'] ?? 'No definida');
 }
 
-// 2. CONSULTA SQL (Trae Tipo, Marca y Área)
-$sql = "SELECT 
-            s.id, 
-            s.area_problema,
-            s.descripcion, 
-            s.solucion,
-            s.estatus, 
-            s.fechainicial, 
-            s.especialista_id,
-            t.tipo AS tipo_equipo, 
-            m.marca AS marca_equipo, 
-            e.especialista AS tecnico,
-            sol.nombre AS nombre_persona,
-            sol.ubicacion AS departamento_origen
-        FROM solicitud s
-        LEFT JOIN tipo t ON s.tsolicitud = t.id
-        LEFT JOIN marca m ON s.marca_id = m.id 
-        LEFT JOIN especialista e ON s.especialista_id = e.id
-        LEFT JOIN solicitante sol ON s.ci = sol.ci"; 
-
+// 2. Contadores para los filtros calculados en SQL (sin traer todos los tickets).
+$roleWhere = $esSolicitante ? ' WHERE ci = :ci' : '';
+$countsSql = "SELECT COUNT(*) AS total,
+        COALESCE(SUM(estatus = 'ABIERTO' AND NOT (prioridad = 'Urgente' OR fechainicial <= NOW() - INTERVAL 1 HOUR)), 0) AS abierto,
+        COALESCE(SUM(estatus = 'EN PROCESO'), 0) AS proceso,
+        COALESCE(SUM(estatus = 'ABIERTO' AND (prioridad = 'Urgente' OR fechainicial <= NOW() - INTERVAL 1 HOUR)), 0) AS urgente,
+        COALESCE(SUM(estatus = 'CERRADO'), 0) AS cerrado,
+        COALESCE(MAX(CASE WHEN estatus = 'ABIERTO' THEN id END), 0) AS ultimo_abierto
+    FROM solicitud" . $roleWhere;
+$countsStmt = $db->prepare($countsSql);
 if ($esSolicitante) {
-    $sql .= " WHERE s.ci = :ci";
+    $countsStmt->bindValue(':ci', $ci_real);
 }
-$sql .= " ORDER BY CASE WHEN s.estatus = 'CERRADO' THEN 1 ELSE 0 END, s.fechainicial DESC";
+$countsStmt->execute();
+$resumen = $countsStmt->fetch() ?: [];
 
-$stmt = $db->prepare($sql);
-if ($esSolicitante) { $stmt->bindParam(':ci', $ci_real); }
-$stmt->execute();
-$tickets = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$conteoEstados = [
+    'abierto' => (int) ($resumen['abierto'] ?? 0),
+    'proceso' => (int) ($resumen['proceso'] ?? 0),
+    'urgente' => (int) ($resumen['urgente'] ?? 0),
+    'cerrado' => (int) ($resumen['cerrado'] ?? 0),
+];
+$totalTickets = (int) ($resumen['total'] ?? 0);
 
 $openCount = 0;
 if (!$esSolicitante) {
-    $countSql = "SELECT COUNT(*) AS total FROM solicitud WHERE estatus = 'ABIERTO'";
-    $countStmt = $db->prepare($countSql);
-    $countStmt->execute();
-    $openCount = (int) $countStmt->fetchColumn();
+    $openCount = $conteoEstados['abierto'] + $conteoEstados['urgente'];
 }
+
+$ultimoTicketId = (int) ($resumen['ultimo_abierto'] ?? 0);
+
+$inicial_usuario = mb_strtoupper(mb_substr($nombre_usuario, 0, 1, 'UTF-8'), 'UTF-8');
 ?>
 
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestión de Tickets - FONDAS</title>
+    <link rel="stylesheet" href="assets/theme/fondas-ui.css">
+    <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" type="text/css" href="assets/vendor/datatables/jquery.dataTables.min.css">
     <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #f4f7f6;
-            margin: 0;
-            padding: 0;
-        }
-
-        .wrapper {
-            max-width: 100%;
-            margin: 0;
-        }
-
-        .cintillo-container {
-            background: white;
-            padding: 0;
-            border-radius: 0;
-            text-align: center;
-        }
-
-        .cintillo {
-            width: 100%;
-            height: 95px;
-            object-fit: fill;
-            display: block;
-            margin: 0;
-        }
-
-        .container {
-            background: white;
-            padding: 25px 40px;
-            border-radius: 0;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-        }
-
-        .header-top {
-            display: flex;
-            justify-content: space-between;
+        .ticket-id {
+            display: inline-flex;
             align-items: center;
-            margin-bottom: 20px;
-        }
-
-        h2 {
-            color: #1b5e20;
-            margin: 0;
-            font-size: 24px;
-        }
-
-        .user-info {
-            background: #f1f8e9;
-            padding: 10px 15px;
-            border-radius: 5px;
-            border-left: 5px solid #2e7d32;
-            font-size: 0.9em;
-            margin-top: 10px;
-            display: inline-block;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 15px;
-            background: white;
-        }
-
-        th {
-            background-color: #2e7d32;
-            color: white;
-            padding: 12px;
-            text-align: left;
-            font-size: 0.85em;
-            text-transform: uppercase;
-        }
-
-        td {
-            padding: 12px;
-            border-bottom: 1px solid #eee;
-            vertical-align: middle;
-        }
-
-        .status-pill {
-            padding: 4px 12px;
-            border-radius: 15px;
-            font-weight: bold;
-            font-size: 11px;
-            text-transform: uppercase;
-            border: 1px solid;
-            display: inline-block;
-            min-width: 90px;
-            text-align: center;
-        }
-
-        .abierto {
-            background: #fffde7;
-            color: #fbc02d;
-            border-color: #fbc02d;
-        }
-
-        .proceso {
-            background: #e1f5fe;
-            color: #0288d1;
-            border-color: #0288d1;
-        }
-
-        .urgente {
-            background: #ffebee;
-            color: #d32f2f;
-            border-color: #d32f2f;
-        }
-
-        .cerrado {
-            background: #f5f5f5;
-            color: #9e9e9e;
-            border-color: #bdbdbd;
-        }
-
-        .btn-aceptar {
-            background: #0288d1;
-            color: white;
-            border: none;
-            padding: 6px 12px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 11px;
-            margin-top: 5px;
-            font-weight: bold;
-        }
-
-        .btn-regresar {
-            background: #2e7d32;
-            color: white;
+            justify-content: center;
+            min-width: 58px;
+            padding: 5px 10px;
+            border-radius: 9px;
+            border: 1px solid var(--f-line-strong);
+            background: var(--f-green-50);
+            color: var(--f-green-800);
+            font-weight: 800;
+            font-size: .8rem;
             text-decoration: none;
-            padding: 10px 20px;
-            border-radius: 5px;
-            font-weight: bold;
+            transition: background .2s ease, border-color .2s ease, transform .2s ease;
         }
+        a.ticket-id:hover { background: var(--f-green-100); border-color: var(--f-green-200); transform: translateY(-1px); text-decoration: none; }
+        .ticket-id.is-muted { background: #f3f6f4; border-color: var(--f-line); color: var(--f-muted); }
 
-        .nombre-solicitante {
-            color: #2e7d32;
-            font-weight: bold;
-            display: block;
-        }
+        .ticket-desc { display: block; max-width: 46ch; color: var(--f-ink); font-weight: 600; line-height: 1.45; }
+        .ticket-meta { display: block; margin-top: 5px; color: var(--f-muted); font-size: .74rem; line-height: 1.5; }
+        .ticket-person { display: block; color: var(--f-green-800); font-weight: 700; }
+        .ticket-person small { display: block; margin-top: 3px; color: var(--f-muted); font-weight: 500; font-size: .74rem; }
+        .ticket-date { display: block; color: var(--f-muted); font-size: .78rem; white-space: nowrap; }
+        .ticket-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 7px; }
+        .ticket-actions form { margin: 0; }
 
-        .info-secundaria {
-            color: #777;
-            font-size: 0.82em;
-            display: block;
-            margin-top: 3px;
-        }
-
-        .link-id {
-            color: #0288d1;
-            font-weight: bold;
-            text-decoration: none;
-            border: 1px solid #0288d1;
-            padding: 3px 10px;
-            border-radius: 4px;
-            display: inline-block;
-        }
-
-        /* Estilos Barra de Herramientas Unificada */
-        .table-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; background: #f1f8e9; padding: 15px 20px; border-radius: 8px; border: 1px solid #c8e6c9; margin-bottom: 20px; gap: 15px; }
-        .date-filters { display: flex; gap: 15px; align-items: center; flex-wrap: wrap; }
-        .date-filters label { font-weight: bold; color: #2e7d32; display: flex; align-items: center; gap: 8px; margin: 0; }
-        .date-filters input[type="date"] { padding: 6px 12px; border: 1px solid #a5d6a7; border-radius: 6px; outline: none; color: #333; font-family: inherit; }
-        .date-filters input[type="date"]:focus { border-color: #2e7d32; box-shadow: 0 0 5px rgba(46,125,50,0.3); }
-        .btn-clear { background: #fff; border: 1px solid #ccc; padding: 6px 15px; border-radius: 6px; cursor: pointer; font-weight: bold; color: #555; transition: 0.2s; }
-        .btn-clear:hover { background: #e0e0e0; }
-        
-        /* Ajustes Internos DataTables para la Toolbar */
-        .dataTables_wrapper .dataTables_filter { margin: 0 !important; float: none !important; text-align: left !important; }
-        .search-box-wrapper { display: flex; align-items: center; gap: 8px; }
-        .dataTables_wrapper .dataTables_filter input { border: 2px solid #2e7d32; border-radius: 20px; padding: 6px 15px; outline: none; margin-left: 0; font-family: inherit; transition: box-shadow 0.3s; width: 250px; }
-        .dataTables_wrapper .dataTables_filter input:focus { box-shadow: 0 0 8px rgba(46, 125, 50, 0.4); }
-        .btn-search { background: #2e7d32; color: white; border: none; padding: 7px 18px; border-radius: 20px; font-weight: bold; cursor: pointer; transition: 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        .btn-search:hover { background: #1b5e20; transform: translateY(-1px); }
-        .btn-new { background: linear-gradient(135deg, #2e7d32, #27ae60); color: white; padding: 14px 26px; border-radius: 10px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 10px; font-size: 0.95rem; box-shadow: 0 10px 20px rgba(46, 125, 50, 0.18); transition: transform 0.2s ease, background 0.2s ease; border: 1px solid #1b5e20; }
-        .btn-new:hover { background: linear-gradient(135deg, #23903a, #1d7d31); transform: translateY(-2px); }
-        .btn-new::before { content: '+'; font-size: 1.2rem; line-height: 1; }
-        .btn-back::before { content: '\2190'; margin-right: 8px; font-size: 1.05rem; display: inline-block; }
-
-        .new-ticket-alert { position: fixed; top: 16px; left: 16px; right: 16px; z-index: 1200; display: none; justify-content: center; pointer-events: none; }
-        .new-ticket-alert.show { display: flex; pointer-events: auto; }
-        .new-ticket-alert-content { width: 100%; max-width: 1150px; background: rgba(255, 255, 255, 0.98); border: 1px solid rgba(255, 183, 77, 0.9); border-radius: 16px; padding: 16px 22px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 18px 45px rgba(0,0,0,0.15); font-size: 1.03rem; color: #4e342e; animation: pulseAlert 1.2s ease-in-out infinite alternate; gap: 18px; }
-        .new-ticket-alert-content .alert-left { display:flex; align-items:center; gap:16px; flex: 1; }
-        .bell-icon { width:52px; height:52px; flex:0 0 52px; display:flex; align-items:center; justify-content:center; border-radius:50%; background: radial-gradient(circle at 30% 30%, #fff9e6, #ffe9c9); box-shadow: 0 10px 20px rgba(0,0,0,0.12); }
-        .bell-icon svg { width:30px; height:30px; fill:#f57c00; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.14)); }
-        .bell-icon.ring svg { animation: ringBell 1s ease-in-out; }
-        @keyframes ringBell { 0% { transform: rotate(0deg); } 25% { transform: rotate(-12deg); } 50% { transform: rotate(10deg); } 75% { transform: rotate(-6deg); } 100% { transform: rotate(0deg); } }
-        .new-ticket-alert-content strong { font-size: 1.15rem; }
-        .new-ticket-alert-content .alert-right { display: flex; align-items: center; justify-content: flex-end; }
-        .new-ticket-alert-content .alert-right .btn-aceptar { margin-top: 0; }
-        .notification-permission-alert, .notification-permission-content { display: none !important; }
-        @keyframes pulseAlert { from { transform: translateY(0); } to { transform: translateY(-4px); } }
-        
         .highlight-row { animation: highlightTicket 3s ease forwards; }
-        @keyframes highlightTicket { from { background-color: rgba(255,243,224,0.95); } to { background-color: transparent; } }
-        
-        /* Estilos de Paginación e Info (Inferior) */
-        .bottom-controls {
+        @keyframes highlightTicket { from { background-color: rgba(255, 243, 224, .95); } to { background-color: transparent; } }
+
+        .new-ticket-alert {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            z-index: 1200;
+            display: none;
+            justify-content: center;
+            pointer-events: none;
+        }
+        .new-ticket-alert.show { display: flex; }
+        .new-ticket-alert-content {
+            width: 100%;
+            max-width: 1150px;
+            pointer-events: auto;
+            background: rgba(255, 255, 255, .98);
+            border: 1px solid rgba(255, 183, 77, .9);
+            border-radius: 18px;
+            padding: 16px 22px;
             display: flex;
-            justify-content: space-between;
             align-items: center;
-            margin-top: 20px;
-            flex-wrap: wrap;
-            padding-top: 15px;
-            border-top: 1px solid #eee;
+            justify-content: space-between;
+            gap: 18px;
+            box-shadow: 0 22px 50px rgba(7, 43, 25, .2);
+            color: var(--f-ink);
+            animation: pulseAlert 1.2s ease-in-out infinite alternate;
         }
+        .new-ticket-alert-content .alert-left { display: flex; align-items: center; gap: 16px; flex: 1; }
+        .new-ticket-alert-content strong { font-size: 1.08rem; color: var(--f-green-950); }
+        .new-ticket-alert-content .alert-right { display: flex; align-items: center; justify-content: flex-end; }
+        .bell-icon {
+            width: 52px;
+            height: 52px;
+            flex: 0 0 52px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #fff9e6, #ffe9c9);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, .12);
+        }
+        .bell-icon svg { width: 28px; height: 28px; fill: #f57c00; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .14)); }
+        .bell-icon.ring svg { animation: ringBell 1s ease-in-out; }
+        @keyframes ringBell { 0% { transform: rotate(0); } 25% { transform: rotate(-12deg); } 50% { transform: rotate(10deg); } 75% { transform: rotate(-6deg); } 100% { transform: rotate(0); } }
+        @keyframes pulseAlert { from { transform: translateY(0); } to { transform: translateY(-4px); } }
 
-        .dataTables_wrapper .dataTables_info {
-            margin: 0 !important;
-            color: #666;
-            font-size: 0.9em;
-            font-style: italic;
-            clear: none !important;
-            padding: 0 !important;
+        .new-ticket-alert.is-urgent .new-ticket-alert-content {
+            border-color: rgba(183, 28, 28, .9);
+            background: rgba(255, 250, 249, .99);
+            animation: pulseAlertUrgent .9s ease-in-out infinite alternate;
         }
-
-        .dataTables_wrapper .dataTables_paginate {
-            margin: 0 !important;
-            float: none !important;
-            text-align: right !important;
-        }
-
-        .dataTables_wrapper .dataTables_paginate .paginate_button {
-            padding: 6px 14px !important;
-            margin-left: 4px;
-            border: 1px solid #e0e0e0 !important;
-            border-radius: 6px;
-            cursor: pointer;
-            color: #555 !important;
-            text-decoration: none;
-            background: white !important;
-            font-size: 0.9em;
-            transition: all 0.2s;
-        }
-
-        .dataTables_wrapper .dataTables_paginate .paginate_button:hover {
-            background: #f1f8e9 !important;
-            border-color: #2e7d32 !important;
-            color: #2e7d32 !important;
-        }
-
-        .dataTables_wrapper .dataTables_paginate .paginate_button.current,
-        .dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
-            background: #2e7d32 !important;
-            color: white !important;
-            border-color: #2e7d32 !important;
-            font-weight: bold;
-        }
+        .new-ticket-alert.is-urgent .bell-icon { background: radial-gradient(circle at 30% 30%, #fff, #ffd9d4); }
+        .new-ticket-alert.is-urgent .bell-icon svg { fill: #b71c1c; }
+        .new-ticket-alert.is-urgent strong { color: #8e1b1b; }
+        .new-ticket-alert.is-urgent .f-btn--primary { background: #b71c1c; border-color: #b71c1c; }
+        @keyframes pulseAlertUrgent { from { transform: translateY(0) scale(1); } to { transform: translateY(-3px) scale(1.008); } }
 
         @media (max-width: 768px) {
-            .header-top {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 15px;
-            }
-            .date-filters {
-                flex-direction: column;
-                align-items: stretch;
-                width: 100%;
-            }
-            .table-toolbar {
-                flex-direction: column;
-                align-items: stretch;
-            }
-            .search-box-wrapper {
-                flex-direction: column;
-                align-items: stretch;
-                width: 100%;
-            }
-            .dataTables_wrapper .dataTables_filter input {
-                width: 100%;
-                margin-bottom: 10px;
-            }
-            .container {
-                padding: 15px;
-            }
-            .btn-regresar {
-                width: 100%;
-                text-align: center;
-            }
-            #custom-dt-search {
-                width: 100%;
-            }
+            .f-toolbar__group { width: 100%; }
+            .ticket-desc { max-width: 34ch; }
+            .new-ticket-alert-content { flex-direction: column; align-items: flex-start; }
         }
     </style>
-    <!-- DataTables CSS -->
-    <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.css">
 </head>
-<body>
-    <div class="wrapper">
-        <div class="cintillo-container">
-            <img src="img/logo3.png" alt="Cintillo FONDAS" class="cintillo">
+<body class="f-body">
+    <a class="f-skip-link" href="#contenido">Saltar al contenido</a>
+
+    <div class="f-shell">
+        <div class="f-cintillo">
+            <img src="img/logo3.png" alt="Cintillo FONDAS">
         </div>
-        <nav style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; background-color: #2e7d32; color: white; padding: 12px 30px; box-shadow: 0 4px 10px rgba(0,0,0,0.15);">
-            <div style="font-weight: bold; font-size: 1.1rem; display: flex; align-items: center;">
-                <span style="margin-right: 8px;">📋</span> PANEL DE GESTIÓN DE ESPECIALISTAS
-            </div>
-            <div style="display: flex; align-items: center; font-size: 0.9em; flex-wrap: wrap; gap: 15px;">
-                <a href="registro.php" style="background: linear-gradient(135deg, #43a047, #2e7d32); color: white; padding: 6px 15px; border-radius: 50px; text-decoration: none; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.1); border: 1px solid white;">+ NUEVA SOLICITUD</a>
-                <span style="background: white; color: #333; padding: 6px 15px; border-radius: 50px; font-weight: 500; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                    Usuario: <strong><?php echo htmlspecialchars($nombre_usuario); ?></strong> | <?php echo htmlspecialchars($info_perfil); ?>
-                </span>
-                <a href="<?php echo e(home_url()); ?>" style="color: white; text-decoration: none; border: 1px solid white; padding: 6px 15px; border-radius: 50px; font-weight: bold;">
-                    Volver
+
+        <header class="f-topbar">
+            <div class="f-topbar__left">
+                <a href="<?php echo e(home_url()); ?>" class="f-brand">
+                    <span class="f-brand__mark"><i class="fas fa-ticket" aria-hidden="true"></i></span>
+                    <span class="f-brand__text">
+                        <span class="f-brand__title">Gestión de tickets</span>
+                        <span class="f-brand__subtitle">Sistema de incidencias</span>
+                    </span>
                 </a>
             </div>
-        </nav>
 
-        <div class="container">
+            <div class="f-topbar__right">
+                <span class="f-topbar__chip">
+                    <i class="fas fa-location-dot" aria-hidden="true"></i>
+                    <?php echo e($info_perfil); ?>
+                </span>
+
+                <?php include __DIR__ . '/includes/notificaciones_bell.php'; ?>
+
+                <div class="f-user-menu">
+                    <button type="button" class="f-user-menu__btn" aria-haspopup="true" aria-expanded="false">
+                        <span class="f-avatar" aria-hidden="true"><?php echo e($inicial_usuario); ?></span>
+                        <span class="f-user-menu__name">
+                            <small><?php echo $esSolicitante ? 'Solicitante' : e($rol_sesion ?: 'Especialista'); ?></small>
+                            <strong><?php echo e($nombre_usuario); ?></strong>
+                        </span>
+                        <i class="fas fa-chevron-down" aria-hidden="true" style="font-size:.65rem;opacity:.75"></i>
+                    </button>
+                    <div class="f-user-menu__panel" role="menu">
+                        <a href="registro.php" role="menuitem"><i class="fas fa-plus-circle" aria-hidden="true"></i> Nueva solicitud</a>
+                        <a href="<?php echo e(home_url()); ?>" role="menuitem"><i class="fas fa-house" aria-hidden="true"></i> Ir al panel</a>
+                        <a href="manual.php" role="menuitem"><i class="fas fa-book-open" aria-hidden="true"></i> Manual de usuario</a>
+                        <a href="mi_cuenta.php" role="menuitem"><i class="fas fa-user-shield" aria-hidden="true"></i> Mi cuenta</a>
+                        <a href="logout.php" class="is-danger" role="menuitem"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Cerrar sesión</a>
+                    </div>
+                </div>
+
+                <a href="<?php echo e(home_url()); ?>" class="f-btn f-btn--ghost f-btn--sm">
+                    <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver
+                </a>
+            </div>
+        </header>
+
+        <main id="contenido" class="f-main f-main--wide">
             <?php foreach (flashes() as $flash): ?>
-                <div style="padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-weight: bold; background: <?php echo $flash['type'] === 'success' ? '#d1e7dd' : ($flash['type'] === 'warning' ? '#fff3cd' : '#f8d7da'); ?>; color: <?php echo $flash['type'] === 'success' ? '#0f5132' : ($flash['type'] === 'warning' ? '#664d03' : '#842029'); ?>; border: 1px solid <?php echo $flash['type'] === 'success' ? '#badbcc' : ($flash['type'] === 'warning' ? '#ffecb5' : '#f5c2c7'); ?>;">
-                    <?php echo e($flash['message']); ?>
+                <?php
+                $flashType = (string) ($flash['type'] ?? 'info');
+                $alertClass = in_array($flashType, ['success', 'warning', 'danger'], true)
+                    ? 'f-alert--' . $flashType
+                    : 'f-alert--info';
+                ?>
+                <div class="f-alert <?php echo $alertClass; ?>" role="alert">
+                    <i class="fas <?php echo $flashType === 'success' ? 'fa-circle-check' : ($flashType === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-exclamation'); ?>" aria-hidden="true"></i>
+                    <p><?php echo e($flash['message']); ?></p>
                 </div>
             <?php endforeach; ?>
+
             <?php if (!$esSolicitante): ?>
-            <div id="newTicketAlert" class="new-ticket-alert">
-                <div class="new-ticket-alert-content">
-                    <div class="alert-left">
-                        <div class="bell-icon" id="bellIcon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6V11c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.63 5.36 6 7.92 6 11v5l-1.99 2h15.98L18 16z"/></svg>
+                <div id="newTicketAlert" class="new-ticket-alert" role="status" aria-live="polite">
+                    <div class="new-ticket-alert-content">
+                        <div class="alert-left">
+                            <div class="bell-icon" id="bellIcon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6V11c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.63 5.36 6 7.92 6 11v5l-1.99 2h15.98L18 16z"/></svg>
+                            </div>
+                            <div>
+                                <strong id="newTicketTitle">¡Nuevo ticket disponible!</strong>
+                                <div id="newTicketCountText" class="f-muted">Hay nuevos tickets abiertos.</div>
+                            </div>
                         </div>
-                        <div>
-                            <strong id="newTicketTitle">¡Nuevo ticket disponible!</strong>
-                            <div id="newTicketCountText">Hay nuevos tickets abiertos.</div>
+                        <div class="alert-right">
+                            <button id="btnShowTickets" class="f-btn f-btn--primary f-btn--sm">Ver ahora</button>
                         </div>
                     </div>
-                    <div>
-                        <button id="btnShowTickets" class="btn-aceptar">Ver ahora</button>
-                    </div>
+                </div>
+            <?php endif; ?>
+
+            <div class="f-page-head">
+                <div>
+                    <span class="f-eyebrow">Atención de casos</span>
+                    <h1 class="f-page-title"><?php echo $esSolicitante ? 'Mis tickets' : 'Panel de tickets'; ?></h1>
+                    <p class="f-page-subtitle">
+                        <?php if ($esSolicitante): ?>
+                            Consulta el estado de las solicitudes que has registrado y el técnico que las atiende.
+                        <?php else: ?>
+                            Acepta tickets abiertos, da seguimiento a los casos y registra el cierre con su solución.
+                        <?php endif; ?>
+                    </p>
+                </div>
+                <div class="f-topbar__group">
+                    <a href="registro.php" class="f-btn f-btn--primary">
+                        <i class="fas fa-plus" aria-hidden="true"></i> Nueva solicitud
+                    </a>
                 </div>
             </div>
-        <?php endif; ?>
-            <!-- Toolbar Unificada (Fechas + Buscador) -->
-            <div class="table-toolbar">
-                <div class="date-filters">
-                    <label>Desde: <input type="date" id="min_date"></label>
-                    <label>Hasta: <input type="date" id="max_date"></label>
-                    <button id="clear_dates" class="btn-clear">Limpiar Filtro</button>
+
+            <div class="f-chipbar f-mb-4">
+                <button type="button" class="f-chip is-active" data-estado-filter="todos">
+                    <i class="fas fa-layer-group" aria-hidden="true"></i> Todos
+                    <span class="f-chip__count"><?php echo (int) $totalTickets; ?></span>
+                </button>
+                <button type="button" class="f-chip" data-estado-filter="abierto">
+                    <span class="f-badge f-badge--abierto" aria-hidden="true" style="padding:0;border:0;background:none"></span> Abiertos
+                    <span class="f-chip__count"><?php echo (int) $conteoEstados['abierto']; ?></span>
+                </button>
+                <button type="button" class="f-chip" data-estado-filter="proceso">
+                    <span class="f-badge f-badge--proceso" aria-hidden="true" style="padding:0;border:0;background:none"></span> En proceso
+                    <span class="f-chip__count"><?php echo (int) $conteoEstados['proceso']; ?></span>
+                </button>
+                <button type="button" class="f-chip" data-estado-filter="urgente">
+                    <span class="f-badge f-badge--urgente" aria-hidden="true" style="padding:0;border:0;background:none"></span> Urgentes
+                    <span class="f-chip__count"><?php echo (int) $conteoEstados['urgente']; ?></span>
+                </button>
+                <button type="button" class="f-chip" data-estado-filter="cerrado">
+                    <span class="f-badge f-badge--cerrado" aria-hidden="true" style="padding:0;border:0;background:none"></span> Cerrados
+                    <span class="f-chip__count"><?php echo (int) $conteoEstados['cerrado']; ?></span>
+                </button>
+            </div>
+
+            <div class="f-toolbar">
+                <div class="f-toolbar__group">
+                    <label class="f-toolbar__label" for="min_date"><i class="fas fa-calendar" aria-hidden="true"></i> Desde</label>
+                    <input type="date" id="min_date" aria-label="Fecha desde">
+                    <label class="f-toolbar__label" for="max_date"><i class="fas fa-calendar-check" aria-hidden="true"></i> Hasta</label>
+                    <input type="date" id="max_date" aria-label="Fecha hasta">
+                    <button type="button" id="clear_dates" class="f-btn f-btn--light f-btn--sm">
+                        <i class="fas fa-eraser" aria-hidden="true"></i> Limpiar filtro
+                    </button>
                 </div>
-                <div id="custom-dt-search"></div>
-                <div style="display:flex; align-items:center; gap:10px;">
+
+                <div class="f-toolbar__group">
+                    <a href="exportar_tickets.php" id="exportCsv" class="f-btn f-btn--light f-btn--sm">
+                        <i class="fas fa-file-csv" aria-hidden="true"></i> Exportar CSV
+                    </a>
+                    <div id="custom-dt-search"></div>
                     <?php if (!$esSolicitante): ?>
-                        <button id="btnEnableNotifications" class="btn-aceptar" style="display:none;">Activar Notificaciones</button>
+                        <button id="btnSoundToggle" class="f-btn f-btn--light f-btn--sm" type="button"
+                                aria-pressed="true" title="Activar o silenciar el sonido de nuevos tickets">
+                            <i class="fas fa-volume-high" aria-hidden="true"></i> <span>Sonido</span>
+                        </button>
+                        <button id="btnEnableNotifications" class="f-btn f-btn--light f-btn--sm" style="display:none;">
+                            <i class="fas fa-bell" aria-hidden="true"></i> Activar notificaciones
+                        </button>
                     <?php endif; ?>
                 </div>
             </div>
-            <div style="overflow-x: auto; width: 100%;">
-            <table id="tablaTickets">
-                <thead>
-                    <tr>
-                        <th style="width: 80px;">ID</th>
-                        <th>DETALLES DE LA FALLA</th>
-                        <?php if (!$esSolicitante): ?>
-                            <th>SOLICITANTE / UBICACIÓN</th>
-                        <?php endif; ?>
-                        <th>TÉCNICO</th>
-                        <th>ESTADO</th>
-                        <th>FECHA</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($tickets as $t): ?>
-                        <?php 
-                            $fecha_creacion = new DateTime($t['fechainicial']);
-                            $ahora = new DateTime();
-                            $dif = $ahora->diff($fecha_creacion);
-                            $horas_pasadas = ($dif->days * 24) + $dif->h;
-                            $estatus_raw = strtoupper(trim($t['estatus'] ?? ''));
-                            
-                            $clase = 'abierto'; $texto = $t['estatus'];
-                            if ($estatus_raw === 'CERRADO') {
-                                $clase = 'cerrado';
-                            } elseif ($estatus_raw === 'EN PROCESO') {
-                                $clase = 'proceso';
-                            } elseif ($estatus_raw === 'ABIERTO' && $horas_pasadas >= 1) {
-                                $clase = 'urgente';
-                                $texto = "URGENTE (" . $horas_pasadas . "H)";
-                            }
-                            $puedeCerrar = is_jefe() || ((int) ($t['especialista_id'] ?? 0) === (int) $user['id']);
-                        ?>
+
+            <div class="f-table-wrap">
+                <table id="tablaTickets" class="f-table">
+                    <thead>
                         <tr>
-                            <td>
-                                <!-- LÓGICA DE ENLACE PARA ESPECIALISTA ASIGNADO O JEFE -->
-                                <?php if ($esStaff && $puedeCerrar): ?>
-                                    <a href="cerrar_ticket_detalle.php?id=<?php echo (int) $t['id']; ?>" class="link-id" title="Ver o cerrar ticket">
-                                        #<?php echo (int) $t['id']; ?>
-                                    </a>
-                                <?php else: ?>
-                                    <span class="link-id" style="border-color: #ccc; color: #666; cursor: default;">
-                                        #<?php echo (int) $t['id']; ?>
-                                    </span>
-                                <?php endif; ?>
-                            </td>
-                            <td>
-                                <strong><?php echo htmlspecialchars($t['descripcion']); ?></strong>
-                                <span class="info-secundaria">
-                                    <?php if (!empty($t['area_problema'])): ?>
-                                        Área: <?php echo htmlspecialchars($t['area_problema']); ?> |
-                                    <?php endif; ?>
-                                    Equipo: <?php echo htmlspecialchars($t['tipo_equipo'] ?? 'No indicado'); ?> 
-                                    | Marca: <?php echo htmlspecialchars($t['marca_equipo'] ?? 'No registrada'); ?>
-                                </span>
-                                <?php if ($estatus_raw === 'CERRADO' && !empty($t['solucion'])): ?>
-                                    <span class="info-secundaria" style="color: #1b5e20;">
-                                        <strong>Solución:</strong> <?php echo htmlspecialchars($t['solucion']); ?>
-                                    </span>
-                                <?php endif; ?>
-                            </td>
+                            <th style="width: 84px;">ID</th>
+                            <th>Detalles de la falla</th>
                             <?php if (!$esSolicitante): ?>
-                                <td>
-                                    <span class="nombre-solicitante"><?php echo htmlspecialchars($t['nombre_persona'] ?? 'N/A'); ?></span>
-                                    <span class="info-secundaria"><?php echo htmlspecialchars($t['departamento_origen'] ?? 'Sin Ubicación'); ?></span>
-                                </td>
+                                <th>Solicitante / Ubicación</th>
                             <?php endif; ?>
-                            <td><strong><?php echo htmlspecialchars($t['tecnico'] ?? 'Pendiente'); ?></strong></td>
-                            <td style="text-align: center;">
-                                <span class="status-pill <?php echo $clase; ?>"><?php echo htmlspecialchars($texto); ?></span>
-                                <?php if ($estatus_raw === 'ABIERTO' && $esStaff): ?>
-                                    <form method="POST" style="margin:0;">
-                                        <?php echo csrf_field(); ?>
-                                        <input type="hidden" name="aceptar_id" value="<?php echo (int) $t['id']; ?>">
-                                        <button type="submit" class="btn-aceptar">ACEPTAR</button>
-                                    </form>
-                                <?php elseif ($esStaff && $puedeCerrar && $estatus_raw !== 'CERRADO'): ?>
-                                    <div style="margin-top:5px;">
-                                        <a href="cerrar_ticket_detalle.php?id=<?php echo (int) $t['id']; ?>" class="btn-aceptar" style="background:#2e7d32; text-decoration:none; display:inline-block;">CERRAR</a>
-                                    </div>
-                                <?php endif; ?>
-                            </td>
-                            <td data-fecha="<?php echo date('Y-m-d', strtotime($t['fechainicial'])); ?>" style="font-size: 0.85em; color: #666;"><?php echo date('d/m/Y h:i A', strtotime($t['fechainicial'])); ?></td>
+                            <th>Técnico</th>
+                            <th>Estado</th>
+                            <th>Fecha</th>
                         </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody></tbody>
+                </table>
             </div>
-        </div>
+        </main>
+
+        <footer class="f-footer">
+            <strong>FONDAS</strong> · Fondo para el Desarrollo Agrario Socialista (Venezuela)<br>
+            Desarrollado por el Departamento de Tecnología e Información © 2026
+        </footer>
     </div>
 
     <!-- jQuery & DataTables JS -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script type="text/javascript" charset="utf8" src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.js"></script>
+    <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
+    <script type="text/javascript" charset="utf8" src="assets/vendor/datatables/jquery.dataTables.min.js"></script>
     <script>
-        // Función personalizada de DataTables para filtrar por fechas usando el data-fecha del <td>
-        $.fn.dataTable.ext.search.push(
-            function( settings, data, dataIndex ) {
-                var minStr = $('#min_date').val(); // formato YYYY-MM-DD
-                var maxStr = $('#max_date').val();
-                
-                var tr = settings.aoData[dataIndex].nTr;
-                var dateStr = $(tr).find('td:last').data('fecha'); // obtenemos YYYY-MM-DD
+        // Filtros del lado del servidor: los chips y fechas se envían al endpoint.
+        var estadoFiltro = 'todos';
 
-                if (!dateStr) return true;
-
-                // Crear fechas UTC para evitar desfases de zona horaria
-                var targetDate = new Date(dateStr + 'T00:00:00Z');
-                
-                if (minStr) {
-                    var minDate = new Date(minStr + 'T00:00:00Z');
-                    if (targetDate < minDate) return false;
-                }
-                if (maxStr) {
-                    var maxDate = new Date(maxStr + 'T23:59:59Z'); // Final del día
-                    if (targetDate > maxDate) return false;
-                }
-                return true;
-            }
-        );
+        function actualizarContadores(counts) {
+            if (!counts) return;
+            var mapa = {
+                todos: counts.total,
+                abierto: counts.abierto,
+                proceso: counts.proceso,
+                urgente: counts.urgente,
+                cerrado: counts.cerrado
+            };
+            Object.keys(mapa).forEach(function (clave) {
+                var $chip = $('.f-chip[data-estado-filter="' + clave + '"] .f-chip__count');
+                if ($chip.length) $chip.text(mapa[clave] || 0);
+            });
+        }
 
         $(document).ready(function() {
             var table = $('#tablaTickets').DataTable({
-                "dom": 't<"bottom-controls"ip>', // Quitamos l y f por defecto para inyectarlos manualmente
+                "dom": 't<"bottom-controls"ip>',
                 "language": {
                     "sProcessing":     "Procesando...",
                     "sLengthMenu":     "Mostrar _MENU_ registros",
@@ -600,15 +433,57 @@ if (!$esSolicitante) {
                 },
                 "pageLength": 10,
                 "lengthChange": false,
-                "ordering": false
+                "ordering": false,
+                "processing": true,
+                "serverSide": true,
+                "searchDelay": 350,
+                "ajax": {
+                    "url": "ajax/tickets_datatable.php",
+                    "type": "GET",
+                    "data": function (d) {
+                        d.estado = estadoFiltro;
+                        d.desde = $('#min_date').val();
+                        d.hasta = $('#max_date').val();
+                    },
+                    "dataSrc": function (json) {
+                        actualizarContadores(json.counts);
+                        return json.data;
+                    }
+                },
+                "columns": [<?php echo $esSolicitante
+                    ? "{ data: 'cells.0' }, { data: 'cells.1' }, { data: 'cells.2' }, { data: 'cells.3' }, { data: 'cells.4' }"
+                    : "{ data: 'cells.0' }, { data: 'cells.1' }, { data: 'cells.2' }, { data: 'cells.3' }, { data: 'cells.4' }, { data: 'cells.5' }"; ?>],
+                "createdRow": function (tr, data) {
+                    tr.setAttribute('data-estado', data.estado);
+                    tr.setAttribute('data-ticket-id', data.id);
+                }
+            });
+
+            // Resaltar únicamente las filas nuevas tras un refresco automático.
+            var vistos = {};
+            var resaltarPendiente = false;
+
+            table.on('draw', function () {
+                $('#tablaTickets tbody tr').each(function () {
+                    var id = this.getAttribute('data-ticket-id');
+                    if (!id) return;
+                    if (resaltarPendiente && !vistos[id]) {
+                        $(this).addClass('highlight-row');
+                    }
+                    vistos[id] = true;
+                });
+                resaltarPendiente = false;
             });
             var canNotify = <?php echo $esStaff ? 'true' : 'false'; ?>;
 
-            // Recreamos los controles manualmente si usamos "dom" sin l y f, o podemos usar el dom standard y moverlos.
-            // La forma más limpia es usar la API:
-            $('#custom-dt-search').html('<div class="dataTables_filter search-box-wrapper"><input type="search" id="dt-custom-search" placeholder="Buscar ticket, falla o técnico..." aria-controls="tablaTickets"><button id="btn-custom-search" class="btn-search">Buscar</button></div>');
-            
-            // Búsqueda unificada: en vivo y al presionar Enter en el input
+            $('#custom-dt-search').html(
+                '<div class="f-search">' +
+                    '<i class="fas fa-magnifying-glass" aria-hidden="true"></i>' +
+                    '<input type="search" id="dt-custom-search" class="f-input" placeholder="Buscar ticket, falla o técnico..." aria-controls="tablaTickets" data-global-search>' +
+                    '<span class="f-kbd" style="position:absolute;right:10px;pointer-events:none" title="Atajo de búsqueda">/</span>' +
+                '</div>'
+            );
+
             $('#dt-custom-search').on('input', function () {
                 table.search(this.value).draw();
             });
@@ -617,59 +492,88 @@ if (!$esSolicitante) {
                     table.search(this.value).draw();
                 }
             });
-            
-            // El botón 'Buscar' procesa la búsqueda amplia (código, persona, detalles) y evalúa las fechas
-            $('#custom-dt-search').on('click', '#btn-custom-search', function (e) {
-                e.preventDefault();
-                table.search($('#dt-custom-search').val()).draw();
+
+            // Filtros rápidos por estado (consulta al servidor).
+            $('.f-chip[data-estado-filter]').on('click', function () {
+                $('.f-chip[data-estado-filter]').removeClass('is-active');
+                $(this).addClass('is-active');
+                estadoFiltro = $(this).data('estado-filter');
+                table.ajax.reload();
             });
 
-            // Re-dibujar la tabla cuando cambian las fechas automáticamente para mayor comodidad
             $('#min_date, #max_date').on('change', function () {
-                table.search($('#dt-custom-search').val()).draw();
+                table.ajax.reload();
             });
 
-            // Limpiar filtro general (fechas y texto) y reiniciar tabla
             $('#clear_dates').on('click', function() {
                 $('#min_date').val('');
                 $('#max_date').val('');
                 $('#dt-custom-search').val('');
-                table.search('').draw();
+                estadoFiltro = 'todos';
+                $('.f-chip[data-estado-filter]').removeClass('is-active');
+                $('.f-chip[data-estado-filter="todos"]').addClass('is-active');
+                table.search('').ajax.reload();
             });
 
-            function playBeep() {
-                // Intenta usar WebAudio para un timbre claro y potente. Si falla, usa el <audio> de fallback.
+            // Exportar a CSV con los filtros activos (el servidor respeta el rol).
+            $('#exportCsv').on('click', function (e) {
+                e.preventDefault();
+                var params = $.param({
+                    estado: estadoFiltro,
+                    desde: $('#min_date').val(),
+                    hasta: $('#max_date').val()
+                });
+                window.location.href = 'exportar_tickets.php?' + params;
+            });
+
+            function playChime(urgent) {
+                if (!sonidoActivo) return;
+
                 var played = false;
+
                 try {
                     var AudioCtx = window.AudioContext || window.webkitAudioContext;
                     if (AudioCtx) {
                         var ctx = new AudioCtx();
+                        if (ctx.state === 'suspended' && ctx.resume) { ctx.resume(); }
+
                         var master = ctx.createGain();
-                        master.gain.setValueAtTime(0.7, ctx.currentTime);
+                        master.gain.value = urgent ? 0.85 : 0.5;
                         master.connect(ctx.destination);
 
-                        var freqs = [880, 660, 990];
-                        freqs.forEach(function(f, i) {
+                        // Normal: campana suave de dos notas. Urgente: alerta insistente.
+                        var notas = urgent
+                            ? [{ f: 1046, t: 0 }, { f: 784, t: 0.18 }, { f: 1046, t: 0.36 }, { f: 784, t: 0.54 }]
+                            : [{ f: 659, t: 0 }, { f: 880, t: 0.16 }];
+
+                        notas.forEach(function (nota) {
                             var osc = ctx.createOscillator();
                             var g = ctx.createGain();
-                            osc.type = (i === 1) ? 'triangle' : 'sine';
-                            osc.frequency.setValueAtTime(f, ctx.currentTime);
-                            g.gain.setValueAtTime(0.001, ctx.currentTime);
-                            g.gain.linearRampToValueAtTime(0.9, ctx.currentTime + 0.008);
-                            g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28 + i * 0.04);
-                            osc.connect(g); g.connect(master);
-                            osc.start(ctx.currentTime + i * 0.03);
-                            osc.stop(ctx.currentTime + 0.28 + i * 0.03);
+                            var start = ctx.currentTime + nota.t;
+                            var dur = urgent ? 0.16 : 0.36;
+
+                            osc.type = urgent ? 'triangle' : 'sine';
+                            osc.frequency.setValueAtTime(nota.f, start);
+                            g.gain.setValueAtTime(0.0001, start);
+                            g.gain.exponentialRampToValueAtTime(urgent ? 0.9 : 0.6, start + 0.015);
+                            g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+                            osc.connect(g);
+                            g.connect(master);
+                            osc.start(start);
+                            osc.stop(start + dur + 0.02);
                         });
 
                         var bell = document.getElementById('bellIcon');
-                        if (bell) { bell.classList.add('ring'); setTimeout(function(){ bell.classList.remove('ring'); }, 1000); }
+                        if (bell) {
+                            bell.classList.add('ring');
+                            setTimeout(function () { bell.classList.remove('ring'); }, urgent ? 1600 : 1000);
+                        }
 
-                        setTimeout(function(){ if (ctx && ctx.close) ctx.close(); }, 1400);
+                        setTimeout(function () { try { ctx.close(); } catch (err) {} }, urgent ? 1400 : 900);
                         played = true;
                     }
                 } catch (e) {
-                    console.warn('WebAudio failed, falling back to audio element', e);
+                    console.warn('WebAudio no disponible, usando audio de respaldo', e);
                 }
 
                 if (!played) {
@@ -677,10 +581,8 @@ if (!$esSolicitante) {
                     if (fallback) {
                         try {
                             fallback.currentTime = 0;
-                            fallback.volume = 0.9;
-                            fallback.play().catch(function(err){ console.warn('Audio fallback play failed', err); });
-                            var bell = document.getElementById('bellIcon');
-                            if (bell) { bell.classList.add('ring'); setTimeout(function(){ bell.classList.remove('ring'); }, 1000); }
+                            fallback.volume = urgent ? 1 : 0.7;
+                            fallback.play().catch(function (err) { console.warn('Audio fallback play failed', err); });
                         } catch (e) {
                             console.error('Fallback audio error', e);
                         }
@@ -688,65 +590,82 @@ if (!$esSolicitante) {
                 }
             }
 
-                function requestNotificationPermission() {
-                    if (!('Notification' in window)) return;
-                    if (Notification.permission === 'default') {
-                        Notification.requestPermission().then(function(permission) {
-                            console.log('Permiso de notificaciones:', permission);
-                        });
-                    }
+            function requestNotificationPermission() {
+                if (!('Notification' in window)) return;
+                if (Notification.permission === 'default') {
+                    Notification.requestPermission().then(function(permission) {
+                        console.log('Permiso de notificaciones:', permission);
+                    });
                 }
+            }
 
-                function showBrowserNotification(diff) {
-                    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-                    var title = diff === 1 ? 'Nuevo ticket en FONDAS' : diff + ' nuevos tickets en FONDAS';
-                    var body = diff === 1 ? '1 ticket nuevo abierto. Haz clic para revisar.' : 'Hay ' + diff + ' tickets nuevos. Haz clic para revisar.';
-                    var options = {
-                        body: body,
-                        icon: 'img/logo3.png',
-                        tag: 'fondas-new-ticket',
-                        renotify: true,
-                        requireInteraction: false
+            function showBrowserNotification(diff, urgent) {
+                if (!('Notification' in window) || Notification.permission !== 'granted') return;
+
+                var title = urgent
+                    ? 'Ticket urgente en FONDAS'
+                    : (diff === 1 ? 'Nuevo ticket en FONDAS' : diff + ' nuevos tickets en FONDAS');
+                var body = urgent
+                    ? (diff === 1 ? 'Hay un ticket urgente que requiere atención.' : 'Hay ' + diff + ' tickets nuevos, al menos uno urgente.')
+                    : (diff === 1 ? '1 ticket nuevo abierto. Haz clic para revisar.' : 'Hay ' + diff + ' tickets nuevos. Haz clic para revisar.');
+
+                var options = {
+                    body: body,
+                    icon: 'img/logo3.png',
+                    tag: urgent ? 'fondas-urgent-ticket' : 'fondas-new-ticket',
+                    renotify: true,
+                    requireInteraction: !!urgent
+                };
+
+                try {
+                    var notification = new Notification(title, options);
+                    notification.onclick = function () {
+                        window.focus();
+                        try { window.location.href = 'ver_tickets.php'; } catch (e) { console.warn(e); }
+                        this.close();
                     };
-                    try {
-                        var notification = new Notification(title, options);
-                        notification.onclick = function () {
-                            window.focus();
-                            try { window.location.href = 'ver_tickets.php'; } catch (e) { console.warn(e); }
-                            this.close();
-                        };
-                    } catch (e) {
-                        console.warn('Notification show failed', e);
-                    }
-                    if (navigator.vibrate) {
-                        navigator.vibrate([200, 100, 200]);
-                    }
+                } catch (e) {
+                    console.warn('Notification show failed', e);
                 }
 
-                function showNewTicketAlert(diff) {
-                    var alertBox = $('#newTicketAlert');
-                    var title = diff === 1 ? '¡Nuevo ticket disponible!' : '¡' + diff + ' nuevos tickets!';
-                    var canShowDesktop = canNotify && ('Notification' in window) && Notification.permission === 'granted';
-
-                    $('#newTicketTitle').text(title);
-                    $('#newTicketCountText').text(diff === 1 ? 'Hay 1 nuevo ticket abierto.' : 'Hay ' + diff + ' nuevos tickets abiertos.');
-                    playBeep();
-
-                    if (canShowDesktop) {
-                        showBrowserNotification(diff);
-                        alertBox.removeClass('show');
-                    } else {
-                        alertBox.addClass('show');
-                        // Mantener visible más tiempo si hay varios tickets
-                        var timeout = (diff >= 5) ? 20000 : 12000;
-                        setTimeout(function(){ alertBox.removeClass('show'); }, timeout);
-                    }
-
-                    // Actualizar la página automáticamente cuando se detecta un ticket nuevo.
-                    setTimeout(function() {
-                        window.location.reload();
-                    }, 1500);
+                if (navigator.vibrate) {
+                    navigator.vibrate(urgent ? [300, 120, 300, 120, 300] : [200, 100, 200]);
                 }
+            }
+
+            function showNewTicketAlert(diff, urgent) {
+                var alertBox = $('#newTicketAlert');
+                var title = urgent
+                    ? '¡Ticket urgente disponible!'
+                    : (diff === 1 ? '¡Nuevo ticket disponible!' : '¡' + diff + ' nuevos tickets!');
+                var canShowDesktop = canNotify && ('Notification' in window) && Notification.permission === 'granted';
+
+                alertBox.toggleClass('is-urgent', !!urgent);
+                $('#newTicketTitle').text(title);
+                $('#newTicketCountText').text(
+                    urgent
+                        ? (diff === 1 ? 'Hay 1 ticket urgente que requiere atención inmediata.' : 'Hay ' + diff + ' tickets nuevos, al menos uno urgente.')
+                        : (diff === 1 ? 'Hay 1 nuevo ticket abierto.' : 'Hay ' + diff + ' nuevos tickets abiertos.')
+                );
+                $('#btnShowTickets').text(urgent ? 'Atender ahora' : 'Ver ahora');
+
+                playChime(!!urgent);
+
+                if (canShowDesktop) {
+                    showBrowserNotification(diff, urgent);
+                    alertBox.removeClass('show');
+                } else {
+                    alertBox.addClass('show');
+                    var timeout = urgent ? 25000 : ((diff >= 5) ? 20000 : 12000);
+                    setTimeout(function(){ alertBox.removeClass('show'); }, timeout);
+                }
+
+                // Refrescar solo la tabla (sin recargar la página ni perder filtros).
+                setTimeout(function() {
+                    resaltarPendiente = true;
+                    table.ajax.reload(null, false);
+                }, 1500);
+            }
 
             function highlightNewRows() {
                 $('#tablaTickets tbody tr').each(function() {
@@ -758,11 +677,32 @@ if (!$esSolicitante) {
             }
 
             $('#btnShowTickets').on('click', function() {
+                $('#newTicketAlert').removeClass('show');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
                 highlightNewRows();
             });
 
             var lastOpenCount = <?php echo $openCount; ?>;
+            var lastUrgentCount = <?php echo $conteoEstados['urgente']; ?>;
+            var lastTicketId = <?php echo $ultimoTicketId; ?>;
+            var sonidoActivo = localStorage.getItem('fondas.sonido') !== 'off';
+
+            function actualizarBotonSonido() {
+                var $btn = $('#btnSoundToggle');
+                if (!$btn.length) return;
+                $btn.attr('aria-pressed', sonidoActivo ? 'true' : 'false');
+                $btn.find('i').attr('class', sonidoActivo ? 'fas fa-volume-high' : 'fas fa-volume-xmark');
+                $btn.find('span').text(sonidoActivo ? 'Sonido' : 'Silenciado');
+            }
+
+            actualizarBotonSonido();
+            $('#btnSoundToggle').on('click', function () {
+                sonidoActivo = !sonidoActivo;
+                localStorage.setItem('fondas.sonido', sonidoActivo ? 'on' : 'off');
+                actualizarBotonSonido();
+                if (sonidoActivo) playChime(false);
+            });
+
             if (!canNotify) {
                 $('#newTicketAlert').hide();
                 $('#btnEnableNotifications').hide();
@@ -773,7 +713,6 @@ if (!$esSolicitante) {
                     requestNotificationPermission();
                 }
 
-                // Mostrar/ocultar botón de activar notificaciones y enlazar acción
                 var $btnNotify = $('#btnEnableNotifications');
                 if (typeof Notification === 'undefined') {
                     $btnNotify.hide();
@@ -797,26 +736,32 @@ if (!$esSolicitante) {
                         headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
                     }).then(function(resp){ return resp.json(); })
                     .then(function(data){
-                        if (data && typeof data.open === 'number') {
-                            var currentOpen = data.open;
-                            if (currentOpen > lastOpenCount) {
-                                showNewTicketAlert(currentOpen - lastOpenCount);
-                                lastOpenCount = currentOpen;
-                            } else {
-                                lastOpenCount = currentOpen;
-                            }
+                        if (!data || typeof data.open !== 'number') return;
+
+                        var hayNuevos = typeof data.last === 'number' && data.last > lastTicketId;
+                        var hayUrgentesNuevos = typeof data.urgent === 'number' && data.urgent > lastUrgentCount;
+
+                        if (hayNuevos || hayUrgentesNuevos) {
+                            var diff = Math.max(1, data.open - lastOpenCount);
+                            showNewTicketAlert(diff, hayUrgentesNuevos);
+                        }
+
+                        lastOpenCount = data.open;
+                        lastUrgentCount = data.urgent || 0;
+                        if (typeof data.last === 'number') {
+                            lastTicketId = Math.max(lastTicketId, data.last);
                         }
                     }).catch(function(){ /* Ignorar errores temporales */ });
                 }
 
-                // Comprobar inmediatamente y luego cada 3 segundos para notificar lo antes posible
                 checkForNewTickets();
                 setInterval(checkForNewTickets, 3000);
             }
         });
     </script>
-        <audio id="notifAudio" preload="auto">
-            <source src="assets/tono1.mp3" type="audio/mpeg">
-        </audio>
+    <script src="assets/theme/fondas-ui.js"></script>
+    <audio id="notifAudio" preload="auto">
+        <source src="assets/tono1.mp3" type="audio/mpeg">
+    </audio>
 </body>
 </html>

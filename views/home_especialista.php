@@ -12,6 +12,7 @@ $user = current_user();
 $db = (new Database())->getConnection();
 
 $nombre_usuario = (string) ($user['nombre'] ?? 'Especialista');
+$rol_usuario = (string) ($user['rol'] ?? 'Especialista');
 $titulo_dinamico = 'ESPECIALISTA';
 
 $stmt = $db->prepare('SELECT area_especifica FROM especialista WHERE id = :id LIMIT 1');
@@ -23,274 +24,235 @@ if ($row && !empty($row['area_especifica'])) {
 }
 
 $esJefeSesion = is_jefe();
+$inicial_usuario = mb_strtoupper(mb_substr($nombre_usuario, 0, 1, 'UTF-8'), 'UTF-8');
 ?>
 
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Panel de Especialista - FONDAS</title>
-    <!-- FontAwesome para iconos -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../assets/theme/fondas-ui.css">
+    <link rel="stylesheet" href="../assets/vendor/fontawesome/css/all.min.css">
     <style>
-        /* Estilos originales preservados */
-        html, body {
-            min-height: 100%;
-            margin: 0;
-            padding: 0;
-            overflow-x: hidden;
-            overflow-y: auto;
+        /* Notificación de nuevos tickets */
+        .specialist-notification {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            z-index: 1200;
+            display: none;
+            justify-content: center;
+            pointer-events: none;
         }
-
-        body {
-            background-color: #f4f4f4;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        .specialist-notification.show { display: flex; }
+        .specialist-notification-content {
+            width: 100%;
+            max-width: 1100px;
+            pointer-events: auto;
+            background: rgba(255, 255, 255, .98);
+            border: 1px solid #ffcf6b;
+            border-radius: 18px;
+            padding: 16px 22px;
             display: flex;
-            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            box-shadow: 0 22px 50px rgba(7, 43, 25, .18);
+            color: var(--f-ink);
+            animation: f-rise .35s ease both;
         }
-
-        .wrapper {
-            width: 100%;
-            max-width: 100%;
-            margin: 0;
-            background: white;
-            display: flex;
-            flex-direction: column;
-            min-height: 100vh;
-            border-radius: 0;
-            box-shadow: none;
-        }
-
-        .banner-container {
-            width: 100%;
-            max-width: 100%;
-            margin: 0;
-            background: white;
-            border-radius: 0;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-            /* Hacer que la caja blanca ocupe casi toda la altura de la ventana */
-            min-height: calc(100vh - 120px);
-        }
-
-        .cintillo-container, .banner-container {
-            width: 100%;
-            margin: 0;
-            background: white;
-            overflow: hidden;
-        }
-
-        .cintillo-container img, .banner-container img {
-            width: 100%;
-            height: 95px;
-            object-fit: fill;
+        .specialist-notification-content strong {
             display: block;
-            margin: 0;
+            margin-bottom: 4px;
+            font-size: 1rem;
+            color: var(--f-green-950);
         }
-
-        .navbar {
-            background-color: #2e7d32;
-            color: white;
-            padding: 12px 25px;
+        .specialist-notification-content div > div { color: var(--f-muted); font-size: .84rem; }
+        .specialist-notification-actions {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 0.95rem;
-            max-height: 140px;
-            margin: 0 auto;
-        }
-
-        .header-info {
-            width: 100%;
-            max-width: 100%;
-            margin: 0;
-            background-color: #2e7d32;
-            color: white;
-            padding: 10px 40px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-radius: 0;
-            box-sizing: border-box;
-            font-size: 14px;
-        }
-
-        .navbar .brand { font-weight: 700; text-transform: uppercase; }
-        .container {
-            background: white;
-            padding: 40px 30px;
-            width: 100%;
-            box-sizing: border-box;
-            min-height: 420px;
-            /* Permitir que el contenido central crezca y empuje el footer al final */
-            flex: 1 1 auto;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .user-dropdown { position: relative; display: inline-block; }
-        .user-dropdown-btn { 
-            background: transparent; color: white; border: none; cursor: pointer; 
-            font-size: 14px; font-family: inherit; display: flex; align-items: center; gap: 8px;
-        }
-        .user-dropdown-btn:focus { outline: none; }
-        .dropdown-arrow { font-size: 10px; }
-        .user-dropdown-content {
-            display: none; position: absolute; right: 0; top: 100%;
-            background-color: #fff; min-width: 160px;
-            box-shadow: 0px 8px 16px rgba(0,0,0,0.2);
-            border-radius: 6px; overflow: hidden; z-index: 100;
-        }
-        .user-dropdown:hover .user-dropdown-content { display: block; }
-        .user-dropdown-content a {
-            color: #333 !important; padding: 12px 16px; text-decoration: none;
-            display: block; background: transparent; font-weight: normal; border-radius: 0;
-        }
-        .user-dropdown-content a:hover { background-color: #f1f8e9; color: #2e7d32 !important; }
-        .user-dropdown-content .logout-link { color: #d32f2f !important; font-weight: bold; border-top: 1px solid #eee; }
-        .user-dropdown-content .logout-link:hover { background-color: #ffebee; color: #b71c1c !important; }
-
-        .panel-title {
-            text-align: center;
-            margin: 30px 0;
-            color: #1b5e20;
-            font-size: 24px;
-            text-transform: uppercase;
-            font-weight: bold;
-        }
-
-        main {
-            flex: 1; 
-            display: flex;
-            justify-content: center;
-            /* Subir los módulos: alineamos al inicio en vertical */
-            align-items: flex-start;
-            padding-top: 40px; /* pequeño espacio superior para separar del título */
-        }
-
-        .icon-container {
-            display: flex;
-            gap: 40px;
-            justify-content: center;
-            align-items: flex-start;
+            gap: 10px;
             flex-wrap: wrap;
         }
-
-        .opcion-modulo {
-            text-align: center;
-            width: 180px;
-            background: transparent;
+        .btn-notif,
+        .btn-notif-secondary {
             border: none;
-            transition: transform 0.3s ease;
+            padding: 10px 16px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: .82rem;
+            cursor: pointer;
+            transition: background .2s ease, transform .2s ease;
         }
-
-        .opcion-modulo:hover {
-            transform: scale(1.1);
-        }
-
-        .opcion-modulo img {
-            width: 160px;
-            height: auto;
-            display: block;
-            margin: 0 auto 15px;
-            mix-blend-mode: multiply; 
-        }
-
-        .opcion-modulo p {
-            font-weight: bold;
-            font-size: 13px;
-            margin: 0;
-            color: #1b5e20;
-            text-shadow: 1px 1px 2px rgba(255,255,255,0.8);
-        }
-
-        .opcion-modulo a { text-decoration: none; }
-
-        footer {
-            text-align: center;
-            padding: 15px;
-            color: #666;
-            font-size: 11px;
-            /* Empuja el footer hacia el fondo de la caja blanca */
-            margin-top: auto;
-            background: transparent;
+        .btn-notif { background: var(--f-green-700); color: #fff; }
+        .btn-notif:hover { background: var(--f-green-800); transform: translateY(-1px); }
+        .btn-notif-secondary { background: #f0b429; color: #3b2c00; }
+        .btn-notif-secondary:hover { background: #d9a514; transform: translateY(-1px); }
+        @media (max-width: 720px) {
+            .specialist-notification-content { flex-direction: column; align-items: flex-start; }
         }
     </style>
 </head>
-<body>
+<body class="f-body">
+    <a class="f-skip-link" href="#contenido">Saltar al contenido</a>
 
-    <div class="wrapper">
-        <div class="cintillo-container">
+
+    <div class="f-shell">
+        <div class="f-cintillo">
             <img src="../img/logo3.png" alt="Banner FONDAS">
         </div>
 
-        <div class="header-info">
-            <div><span>Sistema de Gestión de Incidencias</span></div>
-            <div class="user-dropdown">
-                <button class="user-dropdown-btn">
-                    <span>Bienvenido(a): <strong><?php echo e($nombre_usuario); ?></strong></span>
-                    <span style="font-size: 10px; margin-left:8px;">▼</span>
-                </button>
-                <div class="user-dropdown-content">
-                    <a href="../logout.php" class="logout-link">Cerrar Sesión</a>
+        <header class="f-topbar">
+            <div class="f-topbar__left">
+                <a href="home_especialista.php" class="f-brand">
+                    <span class="f-brand__mark"><i class="fas fa-screwdriver-wrench" aria-hidden="true"></i></span>
+                    <span class="f-brand__text">
+                        <span class="f-brand__title">Panel de Especialista</span>
+                        <span class="f-brand__subtitle"><?php echo e($titulo_dinamico); ?></span>
+                    </span>
+                </a>
+            </div>
+
+            <div class="f-topbar__right">
+                <span class="f-topbar__chip">
+                    <i class="fas fa-calendar-day" aria-hidden="true"></i>
+                    <span data-clock></span>
+                </span>
+
+                <?php include __DIR__ . '/../includes/notificaciones_bell.php'; ?>
+
+                <div class="f-user-menu">
+                    <button type="button" class="f-user-menu__btn" aria-haspopup="true" aria-expanded="false">
+                        <span class="f-avatar" aria-hidden="true"><?php echo e($inicial_usuario); ?></span>
+                        <span class="f-user-menu__name">
+                            <small><?php echo e($rol_usuario); ?></small>
+                            <strong><?php echo e($nombre_usuario); ?></strong>
+                        </span>
+                        <i class="fas fa-chevron-down" aria-hidden="true" style="font-size:.65rem;opacity:.75"></i>
+                    </button>
+                    <div class="f-user-menu__panel" role="menu">
+                        <a href="../ver_tickets.php" role="menuitem"><i class="fas fa-ticket" aria-hidden="true"></i> Gestión de tickets</a>
+                        <a href="control_personal.php" role="menuitem"><i class="fas fa-users-gear" aria-hidden="true"></i> Control de personal</a>
+                        <?php if ($esJefeSesion): ?>
+                            <a href="dashboard.php" role="menuitem"><i class="fas fa-chart-line" aria-hidden="true"></i> Estadísticas</a>
+                            <a href="../auditoria_sistema.php" role="menuitem"><i class="fas fa-shield-halved" aria-hidden="true"></i> Auditoría forense</a>
+                        <?php endif; ?>
+                        <a href="../manual.php" role="menuitem"><i class="fas fa-book-open" aria-hidden="true"></i> Manual de usuario</a>
+                        <a href="../mi_cuenta.php" role="menuitem"><i class="fas fa-user-shield" aria-hidden="true"></i> Mi cuenta</a>
+                        <a href="../logout.php" class="is-danger" role="menuitem"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Cerrar sesión</a>
+                    </div>
                 </div>
             </div>
-        </div>
+        </header>
 
-        <div class="container">
+        <main id="contenido" class="f-main">
             <?php foreach (flashes() as $flash): ?>
-                <div style="margin: 0 auto 20px; max-width: 900px; width: 100%; padding: 12px 16px; border-radius: 8px; font-weight: bold; background: <?php echo ($flash['type'] ?? '') === 'success' ? '#d1e7dd' : (($flash['type'] ?? '') === 'warning' ? '#fff3cd' : '#f8d7da'); ?>; color: <?php echo ($flash['type'] ?? '') === 'success' ? '#0f5132' : (($flash['type'] ?? '') === 'warning' ? '#664d03' : '#842029'); ?>; border: 1px solid <?php echo ($flash['type'] ?? '') === 'success' ? '#badbcc' : (($flash['type'] ?? '') === 'warning' ? '#ffecb5' : '#f5c2c7'); ?>;">
-                    <?php echo e($flash['message']); ?>
+                <?php
+                $flashType = (string) ($flash['type'] ?? 'info');
+                $alertClass = in_array($flashType, ['success', 'warning', 'danger'], true)
+                    ? 'f-alert--' . $flashType
+                    : 'f-alert--info';
+                ?>
+                <div class="f-alert <?php echo $alertClass; ?>" role="alert">
+                    <i class="fas <?php echo $flashType === 'success' ? 'fa-circle-check' : ($flashType === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-exclamation'); ?>" aria-hidden="true"></i>
+                    <p><?php echo e($flash['message']); ?></p>
                 </div>
             <?php endforeach; ?>
-            <h2 class="panel-title">PANEL DE CONTROL <?php echo e(mb_strtoupper($titulo_dinamico, 'UTF-8')); ?></h2>
 
-            <main>
-                <div class="icon-container">
-            <!-- Módulo de Tickets: Visible para todos -->
-            <div class="opcion-modulo">
-                <a href="../ver_tickets.php">
-                    <img src="../img/tickets1.png" alt="Tickets">
-                    <p>GESTIÓN DE TICKETS</p>
-                </a>
-            </div>
+            <section class="f-hero f-reveal">
+                <span class="f-hero__kicker">
+                    <i class="fas fa-circle-check" aria-hidden="true"></i>
+                    Sesión de especialista
+                </span>
+                <h1 class="f-hero__title">Bienvenido(a), <span><?php echo e($nombre_usuario); ?></span>.</h1>
+                <p class="f-hero__text">
+                    Este es tu centro de trabajo. Desde aquí puedes atender tickets, revisar la disponibilidad
+                    del personal y consultar los indicadores del área.
+                </p>
 
-            <!-- MEJORA: Control de Personal ahora disponible para todos los especialistas -->
-            <div class="opcion-modulo">
-                <a href="control_personal.php">
-                    <img src="../img/personal1.png" alt="Personal">
-                    <p>CONTROL DE PERSONAL</p>
-                </a>
-            </div>
-
-            <!-- Bloque restringido: Solo para usuarios con rol 'Jefe' -->
-            <?php if ($esJefeSesion): ?>
-                <div class="opcion-modulo">
-                    <a href="dashboard.php">
-                        <img src="../img/estadisticas2.png" alt="Reportes">
-                        <p>ESTADÍSTICAS</p>
+                <div class="f-hero__actions">
+                    <a href="../ver_tickets.php" class="f-btn f-btn--gold">
+                        <i class="fas fa-ticket" aria-hidden="true"></i>
+                        Ver tickets
+                    </a>
+                    <a href="control_personal.php" class="f-btn f-btn--ghost">
+                        <i class="fas fa-users" aria-hidden="true"></i>
+                        Control de personal
                     </a>
                 </div>
 
-                <div class="opcion-modulo">
-                    <a href="../auditoria_sistema.php">
-                        <img src="../img/auditoria2.png" alt="Auditoría">
-                        <p>AUDITORÍA FORENSE</p>
-                    </a>
+                <div class="f-hero__meta">
+                    <span><i class="fas fa-user-tag" aria-hidden="true"></i> Rol: <?php echo e($rol_usuario); ?></span>
+                    <span><i class="fas fa-sitemap" aria-hidden="true"></i> Área: <?php echo e($titulo_dinamico); ?></span>
+                    <span><i class="fas fa-calendar-day" aria-hidden="true"></i> <span data-clock></span></span>
                 </div>
-            <?php endif; ?>
+            </section>
 
-            <div class="opcion-modulo">
-                <a href="../manual.php">
-                    <img src="../img/manual_icon.png" alt="Manual de Usuario" style="width: 140px; height: auto; margin-bottom: 15px; display: block; mix-blend-mode: multiply;">
-                    <p>MANUAL DE USUARIO</p>
-                </a>
+            <div class="f-page-head">
+                <div>
+                    <span class="f-eyebrow">Módulos del sistema</span>
+                    <h2 class="f-page-title">Herramientas de trabajo</h2>
+                    <p class="f-page-subtitle">Accede a los módulos disponibles según tu rol y área de especialidad.</p>
+                </div>
             </div>
-                </div> <!-- .icon-container -->
-            </main>
-        </div> <!-- .container -->
-    </div> <!-- .wrapper -->
+
+            <section class="f-module-grid">
+                <a href="../ver_tickets.php" class="f-module-card f-reveal" style="animation-delay:.05s">
+                    <span class="f-module-card__icon">
+                        <img src="../img/tickets1.png" alt="Gestión de tickets">
+                    </span>
+                    <h3 class="f-module-card__title">Gestión de tickets</h3>
+                    <p class="f-module-card__desc">Acepta, atiende y cierra los tickets asignados a tu área.</p>
+                    <span class="f-module-card__cta">Abrir <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                </a>
+
+                <a href="control_personal.php" class="f-module-card f-reveal" style="animation-delay:.11s">
+                    <span class="f-module-card__icon">
+                        <img src="../img/personal1.png" alt="Control de personal">
+                    </span>
+                    <h3 class="f-module-card__title">Control de personal</h3>
+                    <p class="f-module-card__desc">Consulta la disponibilidad, ausencias y datos del equipo.</p>
+                    <span class="f-module-card__cta">Ver personal <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                </a>
+
+                <?php if ($esJefeSesion): ?>
+                    <a href="dashboard.php" class="f-module-card f-reveal" style="animation-delay:.17s">
+                        <span class="f-module-card__icon">
+                            <img src="../img/estadisticas2.png" alt="Estadísticas">
+                        </span>
+                        <h3 class="f-module-card__title">Estadísticas</h3>
+                        <p class="f-module-card__desc">Analiza el flujo de incidencias y el rendimiento del equipo.</p>
+                        <span class="f-module-card__cta">Ver reportes <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                    </a>
+
+                    <a href="../auditoria_sistema.php" class="f-module-card f-reveal" style="animation-delay:.23s">
+                        <span class="f-module-card__icon">
+                            <img src="../img/auditoria2.png" alt="Auditoría forense">
+                        </span>
+                        <h3 class="f-module-card__title">Auditoría forense</h3>
+                        <p class="f-module-card__desc">Revisa la trazabilidad de cambios y los accesos al sistema.</p>
+                        <span class="f-module-card__cta">Consultar <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                    </a>
+                <?php endif; ?>
+
+                <a href="../manual.php" class="f-module-card f-reveal" style="animation-delay:.29s">
+                    <span class="f-module-card__icon">
+                        <img src="../img/manual_icon.png" alt="Manual de usuario">
+                    </span>
+                    <h3 class="f-module-card__title">Manual de usuario</h3>
+                    <p class="f-module-card__desc">Guía de uso del sistema y buenas prácticas de atención.</p>
+                    <span class="f-module-card__cta">Abrir manual <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                </a>
+            </section>
+        </main>
+
+        <footer class="f-footer">
+            <strong>FONDAS</strong> · Fondo para el Desarrollo Agrario Socialista (Venezuela)<br>
+            Desarrollado por el Departamento de Tecnología e Información © 2026
+        </footer>
+    </div>
 
     <?php if (is_staff()): ?>
     <div id="specialistNotification" class="specialist-notification" role="status" aria-live="polite">
@@ -309,11 +271,6 @@ $esJefeSesion = is_jefe();
         <source src="../assets/tono1.mp3" type="audio/mpeg">
     </audio>
     <?php endif; ?>
-
-    <footer style="background: transparent; padding: 18px 30px; text-align:center; font-size:11px; color:#666; margin-top:20px;">
-        <p style="margin:0;">Fondo para el Desarrollo Agrario Socialista (FONDAS) - Venezuela</p>
-        <p style="margin:0;">Desarrollado por el Departamento de Tecnología e Información © 2026</p>
-    </footer>
 
     <?php if (is_staff()): ?>
     <script>
@@ -477,67 +434,8 @@ $esJefeSesion = is_jefe();
             setInterval(fetchOpenCount, 3000);
         })();
     </script>
-    <style>
-        .specialist-notification {
-            position: fixed;
-            top: 16px;
-            left: 16px;
-            right: 16px;
-            z-index: 1200;
-            display: none;
-            justify-content: center;
-        }
-        .specialist-notification.show {
-            display: flex;
-        }
-        .specialist-notification-content {
-            width: 100%;
-            max-width: 1100px;
-            background: rgba(255,255,255,0.97);
-            border: 1px solid #ffb300;
-            border-radius: 14px;
-            padding: 16px 22px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-            box-shadow: 0 16px 30px rgba(0,0,0,0.12);
-            color: #333;
-        }
-        .specialist-notification-content strong {
-            display: block;
-            margin-bottom: 4px;
-            font-size: 1.05rem;
-        }
-        .specialist-notification-actions {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
-        .btn-notif,
-        .btn-notif-secondary {
-            border: none;
-            padding: 10px 18px;
-            border-radius: 8px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: background 0.2s ease;
-        }
-        .btn-notif {
-            background: #2e7d32;
-            color: #fff;
-        }
-        .btn-notif:hover {
-            background: #276b2b;
-        }
-        .btn-notif-secondary {
-            background: #f9a825;
-            color: #fff;
-        }
-        .btn-notif-secondary:hover {
-            background: #c17900;
-        }
-    </style>
     <?php endif; ?>
+
+    <script src="../assets/theme/fondas-ui.js"></script>
 </body>
 </html>

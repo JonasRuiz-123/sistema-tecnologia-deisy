@@ -89,6 +89,13 @@ try {
     audit_ticket($db, $ticketId, 'N/A', 'ABIERTO');
     audit_log($db, 'Registro de Ticket', 'Se registró la solicitud #' . $ticketId . ' en el área ' . $area . '.');
 
+    notificar_staff(
+        $db,
+        'Nuevo ticket #' . $ticketId,
+        'Se registró una solicitud de ' . $area . ' por ' . ($user['nombre'] ?? 'un usuario') . '.',
+        app_url('ver_tickets.php')
+    );
+
     flash('success', 'Solicitud #' . $ticketId . ' registrada correctamente. Un técnico del área la atenderá.');
     redirect('ver_tickets.php');
 } catch (Throwable $exception) {

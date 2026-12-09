@@ -9,240 +9,214 @@ if (is_staff()) {
 
 $user = current_user();
 $nombre_usuario = (string) ($user['nombre'] ?? 'Usuario');
+$inicial_usuario = mb_strtoupper(mb_substr($nombre_usuario, 0, 1, 'UTF-8'), 'UTF-8');
 ?>
 
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Panel de Solicitante - FONDAS</title>
-    <!-- FontAwesome para iconos -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="assets/theme/fondas-ui.css">
+    <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
     <style>
-        html, body {
-            height: 100%;
-            margin: 0;
-            padding: 0;
-            overflow: auto;
+        .steps {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+            gap: 16px;
+            margin-top: 20px;
         }
-
-        body {
-            background-color: #f4f4f4;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        .step {
             display: flex;
-            flex-direction: column;
-        }
-
-        /* Caja principal: ahora ocupa todo el ancho para que el cintillo y la franja
-           verde se vean a pantalla completa; si prefieres quitar la caja blanca,
-           lo dejamos en blanco aquí y lo elimino en una próxima edición. */
-        .wrapper {
-            width: 100%;
-            max-width: none;
-            margin: 0;
-            box-shadow: none;
-            border-radius: 0;
-            overflow: visible;
-            background: white;
-            display: flex;
-            flex-direction: column;
-            min-height: 100vh;
-        }
-
-        .cintillo-container {
-            width: 100%;
-            margin: 0;
-            background: white;
-            overflow: hidden;
-        }
-
-        .cintillo {
-            width: 100%;
-            height: 95px;
-            object-fit: fill;
-            display: block;
-            margin: 0;
-        }
-
-        .navbar {
-            background-color: #2e7d32;
-            color: white;
-            padding: 12px 25px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 0.95rem;
-        }
-
-        .navbar .brand { font-weight: 700; text-transform: uppercase; }
-
-        .user-dropdown { position: relative; display: inline-block; }
-        .user-dropdown-btn { 
-            background: transparent; color: white; border: none; cursor: pointer; 
-            font-size: 14px; font-family: inherit; display: flex; align-items: center; gap: 8px;
-        }
-        .user-dropdown-btn:focus { outline: none; }
-        .user-dropdown-content {
-            display: none; position: absolute; right: 0; top: 100%;
-            background-color: #fff; min-width: 160px;
-            box-shadow: 0px 8px 16px rgba(0,0,0,0.2);
-            border-radius: 6px; overflow: hidden; z-index: 100;
-        }
-        .user-dropdown:hover .user-dropdown-content { display: block; }
-        .user-dropdown-content a {
-            color: #333 !important; padding: 12px 16px; text-decoration: none;
-            display: block; background: transparent; font-weight: normal; border-radius: 0;
-        }
-        .user-dropdown-content a:hover { background-color: #f1f8e9; color: #2e7d32 !important; }
-        .user-dropdown-content .logout-link { color: #d32f2f !important; font-weight: bold; border-top: 1px solid #eee; }
-        .user-dropdown-content .logout-link:hover { background-color: #ffebee; color: #b71c1c !important; }
-
-        .container { 
-            background: white; 
-            padding: 40px 30px; 
-            width: 100%;
-            box-sizing: border-box;
-            min-height: 420px;
-            flex: 1 1 auto;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .panel-title {
-            text-align: center;
-            margin: 0;
-            color: #1b5e20;
-            font-size: 24px;
-            text-transform: uppercase;
-            font-weight: bold;
-        }
-
-        .intro-text {
-            text-align: center;
-            color: #666;
-            margin: 18px auto 0;
-            max-width: 720px;
-            line-height: 1.6;
-        }
-
-        main {
-            flex: 1;
-            display: flex;
-            justify-content: center;
             align-items: flex-start;
-            padding-top: 40px;
+            gap: 12px;
+            padding: 16px;
+            border-radius: 14px;
+            border: 1px solid var(--f-line);
+            background: linear-gradient(180deg, #fff, #fbfdfc);
         }
-
-        .icon-container {
-            display: flex;
-            gap: 50px;
-            justify-content: center;
-            align-items: center;
-            flex-wrap: wrap;
+        .step__num {
+            width: 32px;
+            height: 32px;
+            flex: 0 0 32px;
+            display: grid;
+            place-items: center;
+            border-radius: 10px;
+            background: var(--f-green-100);
+            color: var(--f-green-800);
+            font-weight: 800;
+            font-size: .82rem;
         }
-
-        .opcion-modulo {
-            text-align: center;
-            width: 180px;
-            transition: transform 0.3s ease;
-        }
-
-        .opcion-modulo:hover {
-            transform: scale(1.1);
-        }
-
-        .opcion-modulo img {
-            width: 160px;
-            height: auto;
-            display: block;
-            margin: 0 auto 15px;
-            object-fit: contain;
-        }
-
-        .opcion-modulo p {
-            font-weight: bold;
-            font-size: 13px;
-            margin: 0;
-            color: #1b5e20;
-            text-shadow: 1px 1px 2px rgba(255,255,255,0.8);
-        }
-
-        main a { text-decoration: none; color: inherit; }
-
-        footer {
-            text-align: center;
-            padding: 15px;
-            color: #666;
-            font-size: 11px;
-            margin-top: auto;
-            background: transparent;
-        }
-        .btn:hover { opacity: 0.8; transform: translateY(-2px); }
-        
-        /* Enlaces específicos corregidos según tus archivos */
-        .btn-new { background-color: #2e7d32; }
-        .btn-view { background-color: #1565c0; }
+        .step h4 { margin: 2px 0 4px; font-size: .84rem; font-weight: 800; color: var(--f-green-950); }
+        .step p { margin: 0; color: var(--f-muted); font-size: .76rem; line-height: 1.45; }
     </style>
 </head>
-<body>
+<body class="f-body">
+    <a class="f-skip-link" href="#contenido">Saltar al contenido</a>
 
-    <div class="wrapper">
-        <div class="cintillo-container">
-            <img src="img/logo3.png" alt="Cintillo FONDAS" class="cintillo">
+
+    <div class="f-shell">
+        <div class="f-cintillo">
+            <img src="img/logo3.png" alt="Cintillo FONDAS">
         </div>
 
-        <div class="navbar">
-            <span>    Sistema de Incidencias</span>
-            <div class="user-dropdown">
-                <button class="user-dropdown-btn">
-                    <span>Bienvenido(a): <strong><?php echo htmlspecialchars($nombre_usuario); ?></strong></span>
-                    <span style="font-size: 10px;">▼</span>
-                </button>
-                <div class="user-dropdown-content">
-                    <a href="logout.php" class="logout-link">Cerrar Sesión</a>
+        <header class="f-topbar">
+            <div class="f-topbar__left">
+                <a href="index_solicitante.php" class="f-brand">
+                    <span class="f-brand__mark"><i class="fas fa-headset" aria-hidden="true"></i></span>
+                    <span class="f-brand__text">
+                        <span class="f-brand__title">Sistema de Incidencias</span>
+                        <span class="f-brand__subtitle">Portal del trabajador</span>
+                    </span>
+                </a>
+            </div>
+
+            <div class="f-topbar__right">
+                <span class="f-topbar__chip">
+                    <i class="fas fa-calendar-day" aria-hidden="true"></i>
+                    <span data-clock></span>
+                </span>
+
+                <?php include __DIR__ . '/includes/notificaciones_bell.php'; ?>
+
+                <div class="f-user-menu">
+                    <button type="button" class="f-user-menu__btn" aria-haspopup="true" aria-expanded="false">
+                        <span class="f-avatar" aria-hidden="true"><?php echo e($inicial_usuario); ?></span>
+                        <span class="f-user-menu__name">
+                            <small>Bienvenido(a)</small>
+                            <strong><?php echo e($nombre_usuario); ?></strong>
+                        </span>
+                        <i class="fas fa-chevron-down" aria-hidden="true" style="font-size:.65rem;opacity:.75"></i>
+                    </button>
+                    <div class="f-user-menu__panel" role="menu">
+                        <a href="registro.php" role="menuitem"><i class="fas fa-plus-circle" aria-hidden="true"></i> Nueva solicitud</a>
+                        <a href="ver_tickets.php" role="menuitem"><i class="fas fa-ticket" aria-hidden="true"></i> Mis tickets</a>
+                        <a href="manual.php" role="menuitem"><i class="fas fa-book-open" aria-hidden="true"></i> Manual de usuario</a>
+                        <a href="mi_cuenta.php" role="menuitem"><i class="fas fa-user-shield" aria-hidden="true"></i> Mi cuenta</a>
+                        <a href="logout.php" class="is-danger" role="menuitem"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Cerrar sesión</a>
+                    </div>
                 </div>
             </div>
-        </div>
+        </header>
 
-        <div class="container">
+        <main id="contenido" class="f-main">
             <?php foreach (flashes() as $flash): ?>
-                <div style="margin: 0 auto 20px; max-width: 900px; width: 100%; padding: 12px 16px; border-radius: 8px; font-weight: bold; background: <?php echo ($flash['type'] ?? '') === 'success' ? '#d1e7dd' : (($flash['type'] ?? '') === 'warning' ? '#fff3cd' : '#f8d7da'); ?>; color: <?php echo ($flash['type'] ?? '') === 'success' ? '#0f5132' : (($flash['type'] ?? '') === 'warning' ? '#664d03' : '#842029'); ?>; border: 1px solid <?php echo ($flash['type'] ?? '') === 'success' ? '#badbcc' : (($flash['type'] ?? '') === 'warning' ? '#ffecb5' : '#f5c2c7'); ?>;">
-                    <?php echo e($flash['message']); ?>
+                <?php
+                $flashType = (string) ($flash['type'] ?? 'info');
+                $alertClass = in_array($flashType, ['success', 'warning', 'danger'], true)
+                    ? 'f-alert--' . $flashType
+                    : 'f-alert--info';
+                ?>
+                <div class="f-alert <?php echo $alertClass; ?>" role="alert">
+                    <i class="fas <?php echo $flashType === 'success' ? 'fa-circle-check' : ($flashType === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-exclamation'); ?>" aria-hidden="true"></i>
+                    <p><?php echo e($flash['message']); ?></p>
                 </div>
             <?php endforeach; ?>
-            <h2 class="panel-title">Panel de Control - Solicitante</h2>
 
-            <main>
-                <div class="icon-container">
-                    <div class="opcion-modulo">
-                        <a href="registro.php">
-                            <img src="img/tickets1.png" alt="Crear Nueva Solicitud">
-                            <p>Crear Nueva Solicitud</p>
-                        </a>
-                    </div>
+            <section class="f-hero f-reveal">
+                <span class="f-hero__kicker">
+                    <i class="fas fa-circle-check" aria-hidden="true"></i>
+                    Portal del trabajador
+                </span>
+                <h1 class="f-hero__title">Hola, <span><?php echo e($nombre_usuario); ?></span>.</h1>
+                <p class="f-hero__text">
+                    Reporta fallas de equipos, software o servicios de tecnología y da seguimiento
+                    a cada caso desde un solo lugar. Nuestro equipo atenderá tu solicitud lo antes posible.
+                </p>
 
-                    <div class="opcion-modulo">
-                        <a href="ver_tickets.php">
-                            <img src="img/auditoria2.png" alt="Consultar mis Tickets">
-                            <p>Consultar mis Tickets</p>
-                        </a>
-                    </div>
+                <div class="f-hero__actions">
+                    <a href="registro.php" class="f-btn f-btn--gold">
+                        <i class="fas fa-plus" aria-hidden="true"></i>
+                        Nueva solicitud
+                    </a>
+                    <a href="ver_tickets.php" class="f-btn f-btn--ghost">
+                        <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+                        Consultar mis tickets
+                    </a>
+                </div>
 
-                    <div class="opcion-modulo">
-                        <a href="manual.php">
-                            <img src="img/manual_icon.png" alt="Manual de Usuario" style="width: 140px; height: auto; margin-bottom: 15px; display: block; mix-blend-mode: multiply;">
-                            <p>MANUAL DE USUARIO</p>
-                        </a>
+                <div class="f-hero__meta">
+                    <span><i class="fas fa-calendar-day" aria-hidden="true"></i> <span data-clock></span></span>
+                    <span><i class="fas fa-shield-halved" aria-hidden="true"></i> Acceso seguro</span>
+                </div>
+            </section>
+
+            <div class="f-page-head">
+                <div>
+                    <span class="f-eyebrow">Accesos rápidos</span>
+                    <h2 class="f-page-title">¿Qué deseas hacer hoy?</h2>
+                    <p class="f-page-subtitle">Elige una opción para comenzar. Todos tus movimientos quedan registrados.</p>
+                </div>
+            </div>
+
+            <section class="f-module-grid">
+                <a href="registro.php" class="f-module-card f-reveal" style="animation-delay:.05s">
+                    <span class="f-module-card__icon">
+                        <img src="img/tickets1.png" alt="Crear nueva solicitud">
+                    </span>
+                    <h3 class="f-module-card__title">Crear nueva solicitud</h3>
+                    <p class="f-module-card__desc">Describe tu incidencia y envíala al área de tecnología correspondiente.</p>
+                    <span class="f-module-card__cta">Comenzar <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                </a>
+
+                <a href="ver_tickets.php" class="f-module-card f-reveal" style="animation-delay:.12s">
+                    <span class="f-module-card__icon">
+                        <img src="img/auditoria2.png" alt="Consultar mis tickets">
+                    </span>
+                    <h3 class="f-module-card__title">Consultar mis tickets</h3>
+                    <p class="f-module-card__desc">Revisa el estado, el técnico asignado y el historial de tus solicitudes.</p>
+                    <span class="f-module-card__cta">Ver tickets <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                </a>
+
+                <a href="manual.php" class="f-module-card f-reveal" style="animation-delay:.19s">
+                    <span class="f-module-card__icon">
+                        <img src="img/manual_icon.png" alt="Manual de usuario">
+                    </span>
+                    <h3 class="f-module-card__title">Manual de usuario</h3>
+                    <p class="f-module-card__desc">Aprende paso a paso cómo registrar y dar seguimiento a tus casos.</p>
+                    <span class="f-module-card__cta">Abrir manual <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                </a>
+            </section>
+
+            <section class="f-card f-mt-4">
+                <div class="f-card__header">
+                    <h3 class="f-card__title"><i class="fas fa-route" aria-hidden="true"></i> ¿Cómo funciona?</h3>
+                </div>
+                <div class="f-card__body">
+                    <div class="steps">
+                        <div class="step">
+                            <span class="step__num">1</span>
+                            <div>
+                                <h4>Reporta la falla</h4>
+                                <p>Completa el formulario con el área, el equipo y una descripción clara.</p>
+                            </div>
+                        </div>
+                        <div class="step">
+                            <span class="step__num">2</span>
+                            <div>
+                                <h4>Seguimiento en línea</h4>
+                                <p>Consulta el avance y el técnico asignado desde “Mis tickets”.</p>
+                            </div>
+                        </div>
+                        <div class="step">
+                            <span class="step__num">3</span>
+                            <div>
+                                <h4>Cierre y solución</h4>
+                                <p>Al finalizar, el técnico registra la solución aplicada al ticket.</p>
+                            </div>
+                        </div>
                     </div>
                 </div>
-            </main>
-        </div>
+            </section>
+        </main>
+
+        <footer class="f-footer">
+            <strong>FONDAS</strong> · Fondo para el Desarrollo Agrario Socialista (Venezuela)<br>
+            Desarrollado por el Departamento de Tecnología e Información © 2026
+        </footer>
     </div>
 
-    <footer style="background: transparent; padding: 18px 30px; text-align:center; font-size:11px; color:#666; margin-top:20px;">
-        <p style="margin:0;">Fondo para el Desarrollo Agrario Socialista (FONDAS) - Venezuela</p>
-        <p style="margin:0;">Desarrollado por el Departamento de Tecnología e Información © 2026</p>
-    </footer>
-
+    <script src="assets/theme/fondas-ui.js"></script>
 </body>
 </html>

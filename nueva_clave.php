@@ -36,45 +36,79 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FONDAS - Nueva Contraseña</title>
-    <style>
-        body, html { height: 100%; margin: 0; font-family: 'Segoe UI', sans-serif; }
-        .bg { background-image: url("img/logo5.png"); height: 100%; background-position: center; background-size: cover; display: flex; justify-content: center; align-items: center; }
-        .box { background: rgba(255, 255, 255, 0.96); width: 380px; padding: 40px; border-radius: 10px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.3); }
-        .btn-verde { background: #2e7d32; color: white; border: none; padding: 14px; width: 100%; border-radius: 5px; cursor: pointer; font-weight: bold; margin-top: 15px; transition: 0.3s; }
-        .btn-verde:hover { background: #1b5e20; }
-        input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
-        h3 { color: #2e7d32; }
-        .alerta { padding: 10px; border-radius: 5px; margin-bottom: 12px; font-size: 13px; font-weight: bold; background: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
-        .aviso { font-size: 13px; color: #666; }
-    </style>
+    <link rel="stylesheet" href="assets/theme/fondas-ui.css">
+    <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
 </head>
-<body>
-    <div class="bg">
-        <div class="box">
-            <img src="img/logo1.png" style="width: 140px; margin-bottom: 20px;" alt="FONDAS">
-            <h3>Crear Contraseña</h3>
+<body class="f-body">
+    <main class="f-auth" style="background-image: url('img/logo5.png');">
+        <div class="f-auth__panel">
+            <img src="img/logo1.png" alt="FONDAS" class="f-auth__logo">
+
+            <h1 class="f-auth__title">Crear nueva contraseña</h1>
+            <p class="f-auth__subtitle">
+                Usuario: <strong><?php echo e($reset['ci']); ?></strong><br>
+                El enlace vence el <?php echo e(date('d/m/Y h:i A', strtotime((string) $reset['expires_at']))); ?>.
+            </p>
 
             <?php foreach (flashes() as $flash): ?>
-                <div class="alerta"><?php echo e($flash['message']); ?></div>
+                <?php
+                $flashType = (string) ($flash['type'] ?? 'info');
+                $alertClass = in_array($flashType, ['success', 'warning', 'danger'], true)
+                    ? 'f-alert--' . $flashType
+                    : 'f-alert--info';
+                ?>
+                <div class="f-alert <?php echo $alertClass; ?>" role="alert">
+                    <i class="fas <?php echo $flashType === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation'; ?>" aria-hidden="true"></i>
+                    <p><?php echo e($flash['message']); ?></p>
+                </div>
             <?php endforeach; ?>
-
-            <p class="aviso">
-                Usuario: <strong><?php echo e($reset['ci']); ?></strong><br>
-                Use al menos 8 caracteres. El enlace vence el
-                <?php echo e(date('d/m/Y H:i', strtotime((string) $reset['expires_at']))); ?>.
-            </p>
 
             <form action="guardar_clave.php" method="POST" onsubmit="return validar();">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="token" value="<?php echo e($token); ?>">
-                <input type="password" name="p1" id="p1" placeholder="Contraseña nueva" required minlength="8" autocomplete="new-password">
-                <input type="password" name="p2" id="p2" placeholder="Confirmar contraseña" required minlength="8" autocomplete="new-password">
-                <button type="submit" class="btn-verde">GUARDAR CONTRASEÑA</button>
+
+                <div class="f-field">
+                    <label class="f-label" for="p1">Contraseña nueva</label>
+                    <div class="f-input-wrap">
+                        <input type="password" name="p1" id="p1" class="f-input" placeholder="Mínimo 10 caracteres"
+                               required minlength="10" autocomplete="new-password" autofocus
+                               data-password-strength="#passStrength">
+                        <button type="button" class="f-input-wrap__btn" data-password-toggle="#p1"
+                                aria-label="Mostrar u ocultar contraseña">
+                            <i class="fas fa-eye" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div class="f-strength" id="passStrength">
+                        <div class="f-strength__track"><div class="f-strength__bar"></div></div>
+                        <div class="f-strength__text">Use al menos 10 caracteres, con mayúscula, minúscula y número.</div>
+                    </div>
+                </div>
+
+                <div class="f-field">
+                    <label class="f-label" for="p2">Confirmar contraseña</label>
+                    <div class="f-input-wrap">
+                        <input type="password" name="p2" id="p2" class="f-input" placeholder="Repita la contraseña"
+                               required minlength="10" autocomplete="new-password">
+                        <button type="button" class="f-input-wrap__btn" data-password-toggle="#p2"
+                                aria-label="Mostrar u ocultar contraseña">
+                            <i class="fas fa-eye" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="f-btn f-btn--primary f-btn--lg f-btn--block">
+                    <i class="fas fa-lock" aria-hidden="true"></i>
+                    Guardar contraseña
+                </button>
             </form>
 
-            <a href="login.php" style="display:block; margin-top:20px; color:#2e7d32; font-size:13px; text-decoration:none; font-weight:500;">← Volver al inicio</a>
+            <div class="f-auth__footer">
+                <a href="login.php"><i class="fas fa-arrow-left" aria-hidden="true"></i> Volver al inicio de sesión</a>
+            </div>
         </div>
-    </div>
+    </main>
+
+    <script src="assets/theme/fondas-ui.js"></script>
     <script>
         function validar() {
             if (document.getElementById('p1').value !== document.getElementById('p2').value) {

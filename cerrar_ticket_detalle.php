@@ -75,6 +75,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirmar_cierre'])) 
         if ($close->rowCount() === 1) {
             audit_ticket($db, $idTicket, normalize_status($ticket['estatus']), 'CERRADO');
             audit_log($db, 'Cierre de Ticket', 'Se cerró el ticket #' . $idTicket . '.');
+            notificar_ci(
+                $db,
+                (string) $ticket['ci'],
+                'Ticket #' . $idTicket . ' cerrado',
+                'Su solicitud fue atendida. Puede calificar el servicio en el detalle del ticket.',
+                app_url('ticket_detalle.php?id=' . $idTicket)
+            );
             flash('success', 'Ticket #' . $idTicket . ' cerrado correctamente.');
         } else {
             flash('warning', 'El ticket #' . $idTicket . ' ya había sido cerrado.');
@@ -88,6 +95,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirmar_cierre'])) 
 }
 
 $estaCerrado = normalize_status($ticket['estatus']) === 'CERRADO';
+$estadoClase = status_class($ticket['estatus'], $ticket['fechainicial']);
+$estadoTexto = status_label($ticket['estatus'], $ticket['fechainicial']);
+$nombre_usuario = (string) ($user['nombre'] ?? 'Especialista');
+$inicial_usuario = mb_strtoupper(mb_substr($nombre_usuario, 0, 1, 'UTF-8'), 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -95,84 +106,216 @@ $estaCerrado = normalize_status($ticket['estatus']) === 'CERRADO';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cierre de Ticket - FONDAS</title>
+    <link rel="stylesheet" href="assets/theme/fondas-ui.css">
+    <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
     <style>
-        body { font-family: 'Segoe UI', sans-serif; background-color: #f4f7f6; margin: 0; padding: 0; }
-        .header-cintillo { background-color: white; padding: 0; display: block; border-bottom: 4px solid #2e7d32; }
-        .header-cintillo img { width: 100%; height: 95px; object-fit: fill; display: block; margin: 0; }
-        .main-content { display: flex; justify-content: center; padding: 40px 20px; }
-        .card { background: white; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 100%; max-width: 620px; overflow: hidden; }
-        .card-header { background: #2e7d32; color: white; padding: 15px; text-align: center; font-weight: bold; text-transform: uppercase; }
-        .card-body { padding: 25px; }
-        .info-section { background: #f8f9fa; padding: 15px; border-radius: 5px; margin-bottom: 20px; border: 1px solid #eee; }
-        label { display: block; font-weight: bold; margin-bottom: 8px; color: #444; }
-        textarea { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 5px; margin-bottom: 20px; box-sizing: border-box; font-family: inherit; }
-        .btn-finalizar { background: #2e7d32; color: white; border: none; padding: 15px; width: 100%; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 16px; text-transform: uppercase; transition: 0.3s; }
-        .btn-finalizar:hover { background: #1b5e20; }
-        .btn-volver { display: block; text-align: center; margin-top: 15px; color: #2e7d32; text-decoration: none; padding: 10px; border: 1px solid #2e7d32; border-radius: 5px; font-weight: bold; }
-        .loc-highlight { color: #d32f2f; font-weight: bold; }
-        .alerta { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-weight: bold; background: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
-        .solucion { background: #e8f5e9; border: 1px solid #c8e6c9; border-radius: 6px; padding: 12px; white-space: pre-wrap; }
+        .ticket-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+        .ticket-fact {
+            padding: 14px;
+            border: 1px solid var(--f-line);
+            border-radius: 13px;
+            background: linear-gradient(180deg, #fff, #fbfdfc);
+        }
+        .ticket-fact__label {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            margin-bottom: 6px;
+            color: var(--f-muted);
+            font-size: .68rem;
+            font-weight: 800;
+            letter-spacing: .07em;
+            text-transform: uppercase;
+        }
+        .ticket-fact__label i { color: var(--f-green-600); }
+        .ticket-fact__value { color: var(--f-ink); font-size: .86rem; font-weight: 600; line-height: 1.45; }
+        .ticket-fact__value.is-alert { color: var(--f-red); }
+        .fault-box {
+            padding: 16px;
+            border-radius: 14px;
+            border: 1px solid var(--f-line);
+            background: var(--f-green-50);
+            color: #33463d;
+            font-size: .88rem;
+            line-height: 1.6;
+            white-space: pre-wrap;
+        }
+        .solution-box {
+            padding: 16px;
+            border-radius: 14px;
+            border: 1px solid #b7e3c8;
+            background: #e8f7ee;
+            color: #0f5132;
+            font-size: .88rem;
+            line-height: 1.6;
+            white-space: pre-wrap;
+        }
+        .close-actions {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 18px;
+        }
+        .char-count { float: right; margin-top: 6px; color: var(--f-muted); font-size: .72rem; font-variant-numeric: tabular-nums; }
+        .char-count.is-near { color: #9a7400; font-weight: 700; }
+        .char-count.is-over { color: var(--f-red); font-weight: 700; }
     </style>
 </head>
-<body>
-    <header class="header-cintillo">
-        <img src="img/logo3.png" alt="FONDAS">
-    </header>
+<body class="f-body">
+    <a class="f-skip-link" href="#contenido">Saltar al contenido</a>
 
-    <div class="main-content">
-        <div class="card">
-            <div class="card-header">
-                Gestión de Cierre (Ticket #<?php echo (int) $ticket['id']; ?>)
-            </div>
-
-            <div class="card-body">
-                <?php foreach (flashes() as $flash): ?>
-                    <div class="alerta"><?php echo e($flash['message']); ?></div>
-                <?php endforeach; ?>
-
-                <div class="info-section">
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 10px; gap: 12px;">
-                        <span><strong>Solicitante:</strong><br><?php echo e($ticket['solicitante'] ?? 'N/A'); ?></span>
-                        <span style="text-align: right;"><strong>Fecha Reporte:</strong><br><?php echo e(date('d/m/Y H:i', strtotime((string) $ticket['fechainicial']))); ?></span>
-                    </div>
-                    <div style="margin-bottom: 10px;">
-                        <strong>Ubicación / Departamento:</strong><br>
-                        <span class="loc-highlight"><?php echo e($ticket['ubicacion'] ?? 'No definida'); ?></span>
-                    </div>
-                    <div style="margin-bottom: 10px;">
-                        <strong>Técnico asignado:</strong><br>
-                        <?php echo e($ticket['tecnico_nombre'] ?? 'Sin asignar'); ?>
-                    </div>
-                    <label>Falla Reportada:</label>
-                    <p style="margin: 0; color: #666; white-space: pre-wrap;"><?php echo e($ticket['descripcion']); ?></p>
-                </div>
-
-                <?php if ($estaCerrado): ?>
-                    <div class="alert alert-warning" style="padding: 14px; border-radius: 6px; background: #fff3cd; color: #664d03; font-weight: bold; margin-bottom: 16px;">
-                        Este ticket ya fue cerrado el
-                        <?php echo e($ticket['fechafinal'] ? date('d/m/Y H:i', strtotime((string) $ticket['fechafinal'])) : '—'); ?>.
-                    </div>
-                    <label>Solución registrada:</label>
-                    <div class="solucion"><?php echo e($ticket['solucion'] ?? 'Sin solución registrada.'); ?></div>
-                    <a href="ver_tickets.php" class="btn-volver">Volver a la Lista</a>
-                <?php else: ?>
-                    <form method="POST">
-                        <?php echo csrf_field(); ?>
-                        <input type="hidden" name="id" value="<?php echo (int) $ticket['id']; ?>">
-                        <input type="hidden" name="confirmar_cierre" value="1">
-
-                        <label>Técnico que cierra el ticket:</label>
-                        <input type="text" readonly value="<?php echo e($ticket['tecnico_nombre'] ?? $user['nombre']); ?>" style="width:100%; padding:12px; border:1px solid #ccc; border-radius:5px; margin-bottom:20px; box-sizing:border-box; background:#f1f3f5;">
-
-                        <label for="solucion">Solución aplicada:</label>
-                        <textarea id="solucion" name="solucion" rows="5" maxlength="5000" placeholder="Indique las acciones tomadas..." required></textarea>
-
-                        <button type="submit" class="btn-finalizar">Confirmar y Cerrar Ticket</button>
-                        <a href="ver_tickets.php" class="btn-volver">Cancelar y Volver</a>
-                    </form>
-                <?php endif; ?>
-            </div>
+    <div class="f-shell">
+        <div class="f-cintillo">
+            <img src="img/logo3.png" alt="FONDAS">
         </div>
+
+        <header class="f-topbar">
+            <div class="f-topbar__left">
+                <a href="ver_tickets.php" class="f-brand">
+                    <span class="f-brand__mark"><i class="fas fa-circle-check" aria-hidden="true"></i></span>
+                    <span class="f-brand__text">
+                        <span class="f-brand__title">Cierre de ticket #<?php echo (int) $ticket['id']; ?></span>
+                        <span class="f-brand__subtitle">Gestión de incidencias</span>
+                    </span>
+                </a>
+            </div>
+            <div class="f-topbar__right">
+                <span class="f-topbar__chip"><i class="fas fa-user" aria-hidden="true"></i> <?php echo e($nombre_usuario); ?></span>
+                <a href="ver_tickets.php" class="f-btn f-btn--ghost f-btn--sm">
+                    <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver a tickets
+                </a>
+            </div>
+        </header>
+
+        <main id="contenido" class="f-main f-main--narrow">
+            <?php foreach (flashes() as $flash): ?>
+                <?php
+                $flashType = (string) ($flash['type'] ?? 'info');
+                $alertClass = in_array($flashType, ['success', 'warning', 'danger'], true)
+                    ? 'f-alert--' . $flashType
+                    : 'f-alert--info';
+                ?>
+                <div class="f-alert <?php echo $alertClass; ?>" role="alert">
+                    <i class="fas <?php echo $flashType === 'success' ? 'fa-circle-check' : ($flashType === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-exclamation'); ?>" aria-hidden="true"></i>
+                    <p><?php echo e($flash['message']); ?></p>
+                </div>
+            <?php endforeach; ?>
+
+            <div class="f-page-head">
+                <div>
+                    <span class="f-eyebrow">Detalle del caso</span>
+                    <h1 class="f-page-title">Ticket <span>#<?php echo (int) $ticket['id']; ?></span></h1>
+                    <p class="f-page-subtitle">Revisa la información registrada y documenta la solución aplicada.</p>
+                </div>
+                <span class="f-badge f-badge--<?php echo e($estadoClase); ?>"><?php echo e($estadoTexto); ?></span>
+            </div>
+
+            <div class="f-card f-reveal">
+                <div class="f-card__body">
+                    <div class="ticket-grid">
+                        <div class="ticket-fact">
+                            <div class="ticket-fact__label"><i class="fas fa-user" aria-hidden="true"></i> Solicitante</div>
+                            <div class="ticket-fact__value"><?php echo e($ticket['solicitante'] ?? 'N/A'); ?></div>
+                        </div>
+                        <div class="ticket-fact">
+                            <div class="ticket-fact__label"><i class="fas fa-calendar-day" aria-hidden="true"></i> Fecha de reporte</div>
+                            <div class="ticket-fact__value"><?php echo e(date('d/m/Y h:i A', strtotime((string) $ticket['fechainicial']))); ?></div>
+                        </div>
+                        <div class="ticket-fact">
+                            <div class="ticket-fact__label"><i class="fas fa-location-dot" aria-hidden="true"></i> Ubicación / Departamento</div>
+                            <div class="ticket-fact__value is-alert"><?php echo e($ticket['ubicacion'] ?? 'No definida'); ?></div>
+                        </div>
+                        <div class="ticket-fact">
+                            <div class="ticket-fact__label"><i class="fas fa-screwdriver-wrench" aria-hidden="true"></i> Técnico asignado</div>
+                            <div class="ticket-fact__value"><?php echo e($ticket['tecnico_nombre'] ?? 'Sin asignar'); ?></div>
+                        </div>
+                    </div>
+
+                    <div class="f-field">
+                        <span class="f-label">Falla reportada</span>
+                        <div class="fault-box"><?php echo e($ticket['descripcion']); ?></div>
+                    </div>
+
+                    <?php if ($estaCerrado): ?>
+                        <div class="f-alert f-alert--warning" role="alert">
+                            <i class="fas fa-lock" aria-hidden="true"></i>
+                            <p>
+                                Este ticket ya fue cerrado el
+                                <strong><?php echo e($ticket['fechafinal'] ? date('d/m/Y h:i A', strtotime((string) $ticket['fechafinal'])) : '—'); ?></strong>.
+                            </p>
+                        </div>
+
+                        <div class="f-field">
+                            <span class="f-label">Solución registrada</span>
+                            <div class="solution-box"><?php echo e($ticket['solucion'] ?? 'Sin solución registrada.'); ?></div>
+                        </div>
+
+                        <div class="close-actions">
+                            <a href="ver_tickets.php" class="f-btn f-btn--primary">
+                                <i class="fas fa-list-check" aria-hidden="true"></i> Volver a la lista
+                            </a>
+                        </div>
+                    <?php else: ?>
+                        <form method="POST">
+                            <?php echo csrf_field(); ?>
+                            <input type="hidden" name="id" value="<?php echo (int) $ticket['id']; ?>">
+                            <input type="hidden" name="confirmar_cierre" value="1">
+
+                            <div class="f-field">
+                                <label class="f-label" for="tecnico_cierra">Técnico que cierra el ticket</label>
+                                <input type="text" id="tecnico_cierra" class="f-input" readonly
+                                       value="<?php echo e($ticket['tecnico_nombre'] ?? $user['nombre']); ?>">
+                            </div>
+
+                            <div class="f-field">
+                                <label class="f-label" for="solucion">Solución aplicada <span class="f-required">*</span></label>
+                                <textarea id="solucion" name="solucion" class="f-textarea" rows="6" maxlength="5000"
+                                          placeholder="Indique las acciones realizadas, los repuestos o configuraciones aplicadas y el estado final del equipo..." required></textarea>
+                                <span id="solCount" class="char-count">0 / 5000</span>
+                                <p class="f-hint">Este texto quedará guardado en el historial del ticket y será visible para el solicitante.</p>
+                            </div>
+
+                            <div class="close-actions">
+                                <a href="ver_tickets.php" class="f-btn f-btn--light">Cancelar</a>
+                                <button type="submit" class="f-btn f-btn--primary f-btn--lg">
+                                    <i class="fas fa-circle-check" aria-hidden="true"></i> Confirmar y cerrar ticket
+                                </button>
+                            </div>
+                        </form>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </main>
+
+        <footer class="f-footer">
+            <strong>FONDAS</strong> · Fondo para el Desarrollo Agrario Socialista (Venezuela)<br>
+            Desarrollado por el Departamento de Tecnología e Información © 2026
+        </footer>
     </div>
+
+    <script src="assets/theme/fondas-ui.js"></script>
+    <script>
+        (function () {
+            var solution = document.getElementById('solucion');
+            var counter = document.getElementById('solCount');
+            if (!solution || !counter) return;
+
+            function update() {
+                var length = solution.value.length;
+                counter.textContent = length + ' / 5000';
+                counter.classList.toggle('is-near', length >= 4000 && length < 5000);
+                counter.classList.toggle('is-over', length >= 5000);
+            }
+            solution.addEventListener('input', update);
+            update();
+        })();
+    </script>
 </body>
 </html>

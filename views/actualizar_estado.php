@@ -1,7 +1,5 @@
 <?php
-/**
- * SISTEMA FONDAS - Actualización de estatus y asistencia del personal.
- */
+/*SISTEMA FONDAS - actualizacion de estatus y asistencia del personal.*/
 
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../config/database.php';
@@ -103,7 +101,7 @@ try {
 
     $db->beginTransaction();
 
-    // Al marcar entrada se limpia la hora de salida; en el resto de estados
+    // Al marcar entrada se limpia la hora de salida en el resto de estados
     // se registra la hora actual como salida/permiso.
     $horaSalida = in_array($estado, ['Activo', 'Disponible'], true) ? null : date('H:i:s');
 

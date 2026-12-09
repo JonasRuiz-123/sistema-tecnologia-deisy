@@ -25,15 +25,23 @@ try {
         redirect('login.php');
     }
 
+    // Límite persistente por IP y cédula: frena fuerza bruta incluso con
+    // sesiones nuevas o cookies limpiadas. Fail-open si falta la tabla.
+    if (!throttle_hit($db, 'login_ip', '', 100, 300) || !throttle_hit($db, 'login_ci', $ci, 10, 300)) {
+        audit_log($db, 'Login Bloqueado', 'Demasiados intentos desde la misma IP o cédula.', $ci, client_ip());
+        flash('danger', 'Demasiados intentos. Espere unos minutos antes de volver a intentar.');
+        redirect('login.php');
+    }
+
     $stmt = $db->prepare(
-        'SELECT id, ci, especialista, rol, password, estatus_cuenta, intentos_fallidos, ultimo_intento_fallido
+        'SELECT id, ci, especialista, rol, password, estatus_cuenta, intentos_fallidos, ultimo_intento_fallido, forzar_cambio_clave
          FROM especialista WHERE ci = :ci LIMIT 1'
     );
     $stmt->execute([':ci' => $ci]);
     $staff = $stmt->fetch();
 
     $stmt = $db->prepare(
-        'SELECT ci, nombre, password, estatus_cuenta, intentos_fallidos, ultimo_intento_fallido
+        'SELECT ci, nombre, password, estatus_cuenta, intentos_fallidos, ultimo_intento_fallido, forzar_cambio_clave
          FROM solicitante WHERE ci = :ci LIMIT 1'
     );
     $stmt->execute([':ci' => $ci]);
@@ -94,6 +102,9 @@ try {
     $reset = $db->prepare($resetSql);
     $reset->execute([':id' => $staff ? $staff['id'] : $requester['ci']]);
 
+    // Acceso correcto: liberar la cubeta de esta cédula.
+    throttle_reset($db, 'login_ci', $ci);
+
     if ($staff) {
         session_login([
             'id' => (int) $staff['id'],
@@ -101,6 +112,7 @@ try {
             'nombre' => (string) $staff['especialista'],
             'rol' => (string) $staff['rol'],
             'user_type' => 'especialista',
+            'must_change' => (int) ($staff['forzar_cambio_clave'] ?? 0) === 1,
         ]);
     } else {
         session_login([
@@ -109,6 +121,7 @@ try {
             'nombre' => (string) $requester['nombre'],
             'rol' => 'Solicitante',
             'user_type' => 'solicitante',
+            'must_change' => (int) ($requester['forzar_cambio_clave'] ?? 0) === 1,
         ]);
     }
 

@@ -1,8 +1,5 @@
 <?php
-/**
- * FONDAS - Helper de Metadatos (Versión Minimalista)
- * Proporciona soporte para los meta tags básicos y el nombre del sistema.
- */
+/* FONDAS - Helper de Metadatos (Version Minimalista), Proporciona soporte para los meta tags basicos y el nombre del sistema. */
 
 if (!function_exists('render_metadata')) {
     function render_metadata($title) {
@@ -14,7 +11,7 @@ if (!function_exists('render_metadata')) {
     }
 }
 
-// Definición de constantes básicas si no existen
+// Definicion de constantes basicas si no existen
 if (!defined('APP_NAME')) {
     define('APP_NAME', 'SISTEMA FONDAS');
 }

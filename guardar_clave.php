@@ -23,7 +23,7 @@ if ($token === '' || !preg_match('/^[a-f0-9]{64}$/', $token)) {
 }
 
 if (!valid_password($password)) {
-    flash('danger', 'La contraseña debe tener al menos 8 caracteres.');
+    flash('danger', password_policy_error($password) ?? 'La contraseña no cumple la política de seguridad.');
     redirect('nueva_clave.php?token=' . urlencode($token));
 }
 
@@ -58,7 +58,8 @@ try {
         $update = $db->prepare(
             'UPDATE especialista
              SET password = :password, estatus_cuenta = :estatus,
-                 intentos_fallidos = 0, ultimo_intento_fallido = NULL
+                 intentos_fallidos = 0, ultimo_intento_fallido = NULL,
+                 forzar_cambio_clave = 0
              WHERE ci = :ci'
         );
         $update->execute([
@@ -71,7 +72,8 @@ try {
         $update = $db->prepare(
             'UPDATE solicitante
              SET password = :password, estatus_cuenta = :estatus,
-                 intentos_fallidos = 0, ultimo_intento_fallido = NULL
+                 intentos_fallidos = 0, ultimo_intento_fallido = NULL,
+                 forzar_cambio_clave = 0
              WHERE ci = :ci'
         );
         $update->execute([

@@ -17,7 +17,7 @@ $nombre_usuario_logueado = (string) $user['nombre'];
 $es_jefe = is_jefe();
 $raizApp = dirname(__DIR__);
 
-// CONSULTA DE ESPECIALISTAS SEGÚN ROL
+// CONSULTA DE ESPECIALISTAS SEGUN ROL
 if ($es_jefe) {
     $query = "SELECT * FROM especialista ORDER BY rol ASC, especialista ASC";
     $stmt = $db->prepare($query);
@@ -29,7 +29,30 @@ if ($es_jefe) {
 $stmt->execute();
 $especialistas = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// LÓGICA PARA ESTADÍSTICAS Y LISTADO DE MODALES
+// Cuentas de solicitantes (solo visibles para el Jefe).
+$solicitantes = [];
+if ($es_jefe) {
+    $solicitantes = $db->query(
+        'SELECT ci, nombre, ubicacion, extension, estatus_cuenta,
+                intentos_fallidos, ultimo_intento_fallido, created_at
+         FROM solicitante
+         ORDER BY nombre ASC'
+    )->fetchAll(PDO::FETCH_ASSOC);
+}
+
+// Catalogo de areas de atencion (solo Jefe).
+$areas = [];
+if ($es_jefe) {
+    try {
+        $areas = $db->query(
+            'SELECT id, nombre, especialidad, activa FROM area ORDER BY activa DESC, nombre ASC'
+        )->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $exception) {
+        app_log('No se pudo cargar el catálogo de áreas', ['error' => $exception->getMessage()]);
+    }
+}
+
+// LOGICA PARA ESTADISTICAS Y LISTADO DE MODALES
 $conteo_estatus = [];
 $lista_activos = [];
 $lista_ausentes = [];
@@ -62,16 +85,13 @@ if ($es_jefe) {
     $historial_asistencia = $stmt_h->fetchAll(PDO::FETCH_ASSOC);
 }
 
-// Áreas sugeridas para el formulario de alta/edición.
+// Areas sugeridas para el formulario de alta/edicion.
 $areasSugeridas = array_values(array_unique(array_merge(
     array_values(area_specialty_map()),
     ['Gerente', 'Coordinadora', 'Analista', 'General', 'Soporte Técnico']
 )));
 
-/**
- * Devuelve la ruta web de la fotografía del especialista.
- * Prioriza la columna foto y conserva compatibilidad con img/usuarios/{id}.jpg.
- */
+/*Devuelve la ruta web de la fotografía del especialista. Prioriza la columna foto y conserva compatibilidad con img/usuarios/{id}.jpg */
 function foto_especialista(array $row, string $raizApp): string
 {
     $id = (int) ($row['id'] ?? 0);
@@ -98,70 +118,142 @@ function foto_especialista(array $row, string $raizApp): string
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Control de Personal | FONDAS</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link href="../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/theme/fondas-ui.css">
+    <link rel="stylesheet" href="../assets/vendor/fontawesome/css/all.min.css">
     <style>
-        :root {
-            --verde-fondas: #1d5733;
-            --azul-fondas: #0d6efd;
-            --morado-fondas: #a779f1;
-            --amarillo-fondas: #ffc107;
-            --bg-gris: #eceef1;
+        /* ---- Control de personal: estilos propios (sin logica) ---- */
+        .cp-summary__body { display: flex; flex-direction: column; gap: 12px; }
+        .cp-stat {
+            display: flex; align-items: center; gap: 14px; width: 100%;
+            padding: 14px 16px; border: 1px solid var(--f-line);
+            border-radius: 14px; background: #fff; text-align: left;
+            cursor: pointer; font-family: inherit;
+            transition: transform var(--f-transition), box-shadow var(--f-transition), border-color var(--f-transition);
         }
-        body { background-color: var(--bg-gris); font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-
-        .cintillo-fondas { background-color: #2e7d32; color: white; padding: 12px 30px; box-shadow: 0 4px 10px rgba(0,0,0,0.15); }
-        .sidebar-stats { background: white; border-right: 1px solid #dee2e6; min-height: calc(100vh - 70px); padding: 25px; }
-
-        .stat-card {
-            background: white; border-radius: 15px; padding: 18px; margin-bottom: 20px;
-            border: 1px solid #d5e5f5; border-left: 6px solid var(--verde-fondas);
-            cursor: pointer; transition: all 0.3s ease;
+        .cp-stat:hover { transform: translateY(-2px); box-shadow: var(--f-shadow-sm); border-color: var(--f-green-200); }
+        .cp-stat__icon {
+            width: 42px; height: 42px; flex: 0 0 42px; display: grid; place-items: center;
+            border-radius: 12px; background: var(--f-green-50); color: var(--f-green-700); font-size: 1.05rem;
         }
-        .stat-card:hover { transform: translateX(8px); box-shadow: 0 5px 15px rgba(0,0,0,0.08); background-color: #fafafa; }
-        .card-ausente { border-left-color: #ffc107; }
-        .card-historial { border-left-color: var(--azul-fondas); }
-        .card-nuevo { border-left-color: #6f42c1; }
+        .cp-stat--online .cp-stat__icon { background: #e8f7ee; color: #0f6b3a; }
+        .cp-stat--absent .cp-stat__icon { background: var(--f-gold-soft); color: #9a7400; }
+        .cp-stat--new .cp-stat__icon { background: var(--f-blue-soft); color: var(--f-blue); }
+        .cp-stat--log .cp-stat__icon { background: #f3edff; color: #6f42c1; }
+        .cp-stat__text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+        .cp-stat__text small { color: var(--f-muted); font-size: .66rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+        .cp-stat__text strong { color: var(--f-ink); font-size: 1.35rem; font-weight: 800; }
+        .cp-stat__text .cp-stat__link { color: var(--f-green-700); font-size: .84rem; font-weight: 800; }
 
-        .user-card { border-radius: 20px; border: none; box-shadow: 0 4px 12px rgba(0,0,0,0.05); transition: 0.3s; border-top: 8px solid #e0e0e0; }
-        .user-card:hover { transform: translateY(-5px); box-shadow: 0 12px 24px rgba(0,0,0,0.1); }
+        .cp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 18px; }
 
-        .franja-soporte { border-top-color: #28a745 !important; }
-        .franja-desarrollo { border-top-color: var(--azul-fondas) !important; }
-        .franja-infraestructura { border-top-color: var(--morado-fondas) !important; }
-        .franja-gerencia { border-top-color: var(--amarillo-fondas) !important; }
+        .cp-person {
+            display: flex; flex-direction: column; height: 100%;
+            padding: 20px; background: #fff; border: 1px solid var(--f-line);
+            border-top: 6px solid var(--f-line-strong);
+            border-radius: var(--f-radius); box-shadow: var(--f-shadow-xs);
+            text-align: center;
+            transition: transform var(--f-transition), box-shadow var(--f-transition);
+        }
+        .cp-person:hover { transform: translateY(-4px); box-shadow: var(--f-shadow); }
+        .cp-person.franja-soporte { border-top-color: #28a745; }
+        .cp-person.franja-desarrollo { border-top-color: var(--f-blue); }
+        .cp-person.franja-infraestructura { border-top-color: #9b51e0; }
+        .cp-person.franja-gerencia { border-top-color: var(--f-gold); }
 
-        .photo-wrapper { width: 100px; height: 100px; margin: 0 auto 15px; position: relative; }
-        .user-photo { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-        .no-photo-icon { font-size: 80px; color: #e9ecef; }
+        .cp-person__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
+        .cp-person__tags { display: flex; flex-wrap: wrap; gap: 6px; }
+        .cp-person__state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--f-muted); font-size: .74rem; font-weight: 700; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 
-        .status-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 6px; }
-        .modal-content { border-radius: 20px; border: none; }
-        .modal-header { border-radius: 20px 20px 0 0; }
-        .form-section-title { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: #6c757d; font-weight: 700; }
-        .avatar-preview { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; border: 3px solid #dee2e6; background: #f8f9fa; }
+        .cp-person__photo { width: 96px; height: 96px; margin: 4px auto 12px; }
+        .user-photo { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 10px rgba(7, 43, 25, .12); }
+        .no-photo-icon { font-size: 96px; line-height: 96px; color: #dbe7e0; }
+
+        .cp-person__name { margin: 0 0 4px; font-size: 1.02rem; font-weight: 800; color: var(--f-ink); }
+        .cp-person__area { display: inline-block; margin: 0 0 8px; padding: 3px 10px; border-radius: 999px; background: var(--f-green-50); color: var(--f-green-700); font-size: .72rem; font-weight: 700; }
+        .cp-person__meta { margin: 0 0 8px; color: var(--f-muted); font-size: .75rem; }
+        .cp-person__meta strong { color: var(--f-ink); }
+        .cp-person__contact { min-height: 42px; margin-bottom: 14px; color: var(--f-muted); font-size: .78rem; }
+        .cp-person__contact div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .cp-person__contact i { color: var(--f-green-600); }
+        .cp-person__actions { display: grid; gap: 8px; margin-top: auto; }
+        .cp-person__readonly { margin: auto 0 0; color: var(--f-muted); font-size: .8rem; }
+
+        .f-toolbar .f-search .f-input { padding-left: 38px; }
+        .f-toolbar select.f-select {
+            background-color: #fff;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23177245' d='M1.4 1.4 6 6l4.6-4.6L12 2.8 6 8.8 0 2.8z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            padding-right: 32px;
+            appearance: none;
+        }
+
+        .form-section-title { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--f-muted); font-weight: 800; }
+        .avatar-preview { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; border: 3px solid var(--f-line); background: #f8faf9; }
+        .modal-content { border-radius: 18px; border: 0; }
+        .modal-header { border-radius: 18px 18px 0 0; }
+
+        @media (max-width: 991.98px) {
+            .cp-summary__body { flex-direction: row; flex-wrap: wrap; }
+            .cp-stat { flex: 1 1 200px; }
+        }
     </style>
 </head>
-<body>
+<body class="f-body">
+    <a class="f-skip-link" href="#contenido">Saltar al contenido</a>
 
-<div class="bg-white text-center shadow-sm" style="padding:0; overflow:hidden;">
-    <img src="../img/logo3.png" style="width:100%; height:95px; object-fit:fill; display:block; margin:0;" alt="FONDAS">
-</div>
 
-<nav class="cintillo-fondas d-flex justify-content-between align-items-center flex-wrap gap-2">
-    <div class="fw-bold"><i class="fas fa-users-cog me-2"></i>SISTEMA DE CONTROL DE ASISTENCIA</div>
-    <div class="d-flex align-items-center gap-2 flex-wrap">
-        <span class="small me-2">Usuario: <strong><?php echo e($nombre_usuario_logueado); ?></strong></span>
-        <?php if ($es_jefe): ?>
-            <button class="btn btn-light btn-sm rounded-pill fw-bold px-3" data-bs-toggle="modal" data-bs-target="#modalNuevoEspecialista">
-                <i class="fas fa-user-plus me-2 text-success"></i>Añadir Especialista
-            </button>
-        <?php endif; ?>
-        <a href="home_especialista.php" class="text-white text-decoration-none border px-3 py-1 rounded-pill">
-            <i class="fas fa-arrow-left me-1"></i> Volver
-        </a>
+<div class="f-shell">
+    <div class="f-cintillo">
+        <img src="../img/logo3.png" alt="Banner FONDAS">
     </div>
-</nav>
+
+    <header class="f-topbar">
+        <div class="f-topbar__left">
+            <a href="home_especialista.php" class="f-brand">
+                <span class="f-brand__mark"><i class="fas fa-users-gear" aria-hidden="true"></i></span>
+                <span class="f-brand__text">
+                    <span class="f-brand__title">Control de personal</span>
+                    <span class="f-brand__subtitle">Asistencia y disponibilidad</span>
+                </span>
+            </a>
+        </div>
+
+        <div class="f-topbar__right">
+            <span class="f-topbar__chip">
+                <i class="fas fa-calendar-day" aria-hidden="true"></i>
+                <span data-clock></span>
+            </span>
+
+            <div class="f-user-menu">
+                <button type="button" class="f-user-menu__btn" aria-haspopup="true" aria-expanded="false">
+                    <span class="f-avatar" aria-hidden="true"><?php echo e(mb_strtoupper(mb_substr($nombre_usuario_logueado, 0, 1, 'UTF-8'), 'UTF-8')); ?></span>
+                    <span class="f-user-menu__name">
+                        <small><?php echo e($rol_logueado); ?></small>
+                        <strong><?php echo e($nombre_usuario_logueado); ?></strong>
+                    </span>
+                    <i class="fas fa-chevron-down" aria-hidden="true" style="font-size:.65rem;opacity:.75"></i>
+                </button>
+                <div class="f-user-menu__panel" role="menu">
+                    <a href="home_especialista.php" role="menuitem"><i class="fas fa-house" aria-hidden="true"></i> Panel principal</a>
+                    <a href="../ver_tickets.php" role="menuitem"><i class="fas fa-ticket" aria-hidden="true"></i> Gestión de tickets</a>
+                    <?php if ($es_jefe): ?>
+                        <a href="dashboard.php" role="menuitem"><i class="fas fa-chart-line" aria-hidden="true"></i> Estadísticas</a>
+                        <a href="../auditoria_sistema.php" role="menuitem"><i class="fas fa-shield-halved" aria-hidden="true"></i> Auditoría forense</a>
+                    <?php endif; ?>
+                    <a href="../manual.php" role="menuitem"><i class="fas fa-book-open" aria-hidden="true"></i> Manual de usuario</a>
+                    <a href="../mi_cuenta.php" role="menuitem"><i class="fas fa-user-shield" aria-hidden="true"></i> Mi cuenta</a>
+                    <a href="../logout.php" class="is-danger" role="menuitem"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Cerrar sesión</a>
+                </div>
+            </div>
+
+            <a href="home_especialista.php" class="f-btn f-btn--ghost f-btn--sm">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver
+            </a>
+        </div>
+    </header>
 
 <datalist id="areasPersonal">
     <?php foreach ($areasSugeridas as $areaSugerida): ?>
@@ -169,104 +261,108 @@ function foto_especialista(array $row, string $raizApp): string
     <?php endforeach; ?>
 </datalist>
 
-<div class="container-fluid">
-    <?php foreach (flashes() as $flash): ?>
-        <?php
-        $tipoFlash = $flash['type'] ?? 'success';
-        $colores = [
-            'success' => ['#d1e7dd', '#0f5132', '#badbcc'],
-            'warning' => ['#fff3cd', '#664d03', '#ffecb5'],
-            'danger'  => ['#f8d7da', '#842029', '#f5c2c7'],
-        ];
-        [$bgFlash, $textoFlash, $bordeFlash] = $colores[$tipoFlash] ?? $colores['danger'];
-        ?>
-        <div style="margin: 15px 20px 0; padding: 12px 16px; border-radius: 8px; font-weight: bold; background: <?php echo $bgFlash; ?>; color: <?php echo $textoFlash; ?>; border: 1px solid <?php echo $bordeFlash; ?>;">
-            <?php echo e($flash['message']); ?>
+    <main id="contenido" class="f-main f-main--wide">
+
+        <?php foreach (flashes() as $flash): ?>
+            <?php
+            $tipoFlash = $flash['type'] ?? 'success';
+            $claseFlash = in_array($tipoFlash, ['success', 'warning', 'danger'], true) ? 'f-alert--' . $tipoFlash : 'f-alert--info';
+            $iconoFlash = $tipoFlash === 'success' ? 'fa-circle-check' : ($tipoFlash === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-exclamation');
+            ?>
+            <div class="f-alert <?php echo $claseFlash; ?>" role="alert">
+                <i class="fas <?php echo $iconoFlash; ?>" aria-hidden="true"></i>
+                <p><?php echo e($flash['message']); ?></p>
+            </div>
+        <?php endforeach; ?>
+
+        <div class="f-page-head">
+            <div>
+                <span class="f-eyebrow">Talento humano</span>
+                <h1 class="f-page-title">Control de <span>personal</span></h1>
+                <p class="f-page-subtitle">Consulta la disponibilidad del equipo, actualiza el estatus y administra las fichas del personal.</p>
+            </div>
+            <?php if ($es_jefe): ?>
+                <div class="f-toolbar__group">
+                    <a href="#solicitantes" class="f-btn f-btn--light">
+                        <i class="fas fa-user-graduate" aria-hidden="true"></i> Solicitantes
+                    </a>
+                    <button type="button" class="f-btn f-btn--primary" data-bs-toggle="modal" data-bs-target="#modalNuevoEspecialista">
+                        <i class="fas fa-user-plus" aria-hidden="true"></i> Añadir especialista
+                    </button>
+                </div>
+            <?php endif; ?>
         </div>
-    <?php endforeach; ?>
-    <div class="row">
-        <aside class="col-md-3 sidebar-stats shadow-sm">
-            <h6 class="text-muted fw-bold mb-4 px-2">RESUMEN OPERATIVO</h6>
 
-            <div class="stat-card" data-bs-toggle="modal" data-bs-target="#modalActivos">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="text-muted small fw-bold uppercase">EN LÍNEA</div>
-                        <div class="h2 fw-bold text-success mb-0"><?php echo $conteo_estatus['Activo'] ?? 0; ?></div>
+        <div class="row g-4">
+            <aside class="col-lg-3">
+                <div class="f-card">
+                    <div class="f-card__header">
+                        <h2 class="f-card__title"><i class="fas fa-chart-simple" aria-hidden="true"></i> Resumen operativo</h2>
                     </div>
-                    <i class="fas fa-user-check fa-2x text-success opacity-50"></i>
-                </div>
-            </div>
+                    <div class="f-card__body cp-summary__body">
+                        <button type="button" class="cp-stat cp-stat--online" data-bs-toggle="modal" data-bs-target="#modalActivos">
+                            <span class="cp-stat__icon"><i class="fas fa-user-check" aria-hidden="true"></i></span>
+                            <span class="cp-stat__text">
+                                <small>En línea</small>
+                                <strong data-countup="<?php echo (int) ($conteo_estatus['Activo'] ?? 0); ?>"><?php echo (int) ($conteo_estatus['Activo'] ?? 0); ?></strong>
+                            </span>
+                        </button>
 
-            <div class="stat-card card-ausente" data-bs-toggle="modal" data-bs-target="#modalAusentes">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="text-muted small fw-bold uppercase">AUSENCIAS</div>
-                        <div class="h2 fw-bold text-warning mb-0"><?php echo (count($especialistas) - ($conteo_estatus['Activo'] ?? 0)); ?></div>
-                    </div>
-                    <i class="fas fa-user-clock fa-2x text-warning opacity-50"></i>
-                </div>
-            </div>
+                        <button type="button" class="cp-stat cp-stat--absent" data-bs-toggle="modal" data-bs-target="#modalAusentes">
+                            <span class="cp-stat__icon"><i class="fas fa-user-clock" aria-hidden="true"></i></span>
+                            <span class="cp-stat__text">
+                                <small>Ausencias</small>
+                                <strong data-countup="<?php echo (int) (count($especialistas) - ($conteo_estatus['Activo'] ?? 0)); ?>"><?php echo (int) (count($especialistas) - ($conteo_estatus['Activo'] ?? 0)); ?></strong>
+                            </span>
+                        </button>
 
-            <?php if ($es_jefe): ?>
-                <div class="stat-card card-nuevo" data-bs-toggle="modal" data-bs-target="#modalNuevoEspecialista">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <div class="text-muted small fw-bold uppercase">PERSONAL</div>
-                            <div class="fw-bold text-purple" style="color:#6f42c1;">Añadir especialista</div>
-                            <small class="d-block mt-1" style="color:#6f42c1;">Registrar nuevo usuario <i class="fas fa-chevron-right ms-1"></i></small>
-                        </div>
-                        <i class="fas fa-user-plus fa-2x opacity-50" style="color:#6f42c1;"></i>
-                    </div>
-                </div>
+                        <?php if ($es_jefe): ?>
+                            <button type="button" class="cp-stat cp-stat--new" data-bs-toggle="modal" data-bs-target="#modalNuevoEspecialista">
+                                <span class="cp-stat__icon"><i class="fas fa-user-plus" aria-hidden="true"></i></span>
+                                <span class="cp-stat__text">
+                                    <small>Personal</small>
+                                    <span class="cp-stat__link">Añadir especialista</span>
+                                </span>
+                            </button>
 
-                <div class="stat-card card-historial mt-4" data-bs-toggle="modal" data-bs-target="#modalHistorial">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <div class="text-muted small fw-bold uppercase">BITÁCORA</div>
-                            <div class="fw-bold text-primary">Movimientos Recientes</div>
-                            <small class="text-primary d-block mt-1">Ver detalles <i class="fas fa-chevron-right ms-1"></i></small>
-                        </div>
-                        <i class="fas fa-history fa-2x text-primary opacity-50"></i>
+                            <button type="button" class="cp-stat cp-stat--log" data-bs-toggle="modal" data-bs-target="#modalHistorial">
+                                <span class="cp-stat__icon"><i class="fas fa-history" aria-hidden="true"></i></span>
+                                <span class="cp-stat__text">
+                                    <small>Bitácora</small>
+                                    <span class="cp-stat__link">Movimientos recientes</span>
+                                </span>
+                            </button>
+                        <?php endif; ?>
                     </div>
                 </div>
-            <?php endif; ?>
-        </aside>
+            </aside>
 
-        <main class="col-md-9 p-4 p-lg-5">
-            <?php if ($es_jefe): ?>
-            <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px;">
-                <div class="card-body py-3 px-4">
-                    <div class="row g-2 align-items-center">
-                        <div class="col-md-5">
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text bg-white border-end-0"><i class="fas fa-search text-success"></i></span>
-                                <input type="search" id="filtroTextoPersonal" class="form-control border-start-0" placeholder="Buscar por nombre, cédula o área...">
-                            </div>
+            <div class="col-lg-9">
+                <?php if ($es_jefe): ?>
+                <div class="f-toolbar">
+                    <div class="f-toolbar__group">
+                        <div class="f-search">
+                            <i class="fas fa-search" aria-hidden="true"></i>
+                            <input type="search" id="filtroTextoPersonal" class="f-input" placeholder="Buscar por nombre, cédula o área..." aria-label="Buscar personal">
                         </div>
-                        <div class="col-md-3">
-                            <select id="filtroRolPersonal" class="form-select form-select-sm">
-                                <option value="">Todos los roles</option>
-                                <option value="Jefe">Jefe</option>
-                                <option value="Tecnico">Técnico</option>
-                            </select>
-                        </div>
-                        <div class="col-md-3">
-                            <select id="filtroEstadoPersonal" class="form-select form-select-sm">
-                                <option value="">Todos los estatus</option>
-                                <option value="Activo">En línea (Activo)</option>
-                                <option value="Ausente">Inactivo / Permiso / Reposo</option>
-                            </select>
-                        </div>
-                        <div class="col-md-1 text-end">
-                            <span class="badge bg-success-subtle text-success rounded-pill" id="contadorPersonal"><?php echo count($especialistas); ?></span>
-                        </div>
+                        <select id="filtroRolPersonal" class="f-select" aria-label="Filtrar por rol" style="max-width:170px">
+                            <option value="">Todos los roles</option>
+                            <option value="Jefe">Jefe</option>
+                            <option value="Tecnico">Técnico</option>
+                        </select>
+                        <select id="filtroEstadoPersonal" class="f-select" aria-label="Filtrar por estatus" style="max-width:210px">
+                            <option value="">Todos los estatus</option>
+                            <option value="Activo">En línea (Activo)</option>
+                            <option value="Ausente">Inactivo / Permiso / Reposo</option>
+                        </select>
+                    </div>
+                    <div class="f-toolbar__group">
+                        <span class="f-badge f-badge--success"><i class="fas fa-users" aria-hidden="true"></i> <span id="contadorPersonal"><?php echo count($especialistas); ?></span> especialistas</span>
                     </div>
                 </div>
-            </div>
-            <?php endif; ?>
+                <?php endif; ?>
 
-            <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4" id="gridPersonal">
+            <div id="gridPersonal" class="cp-grid">
                 <?php foreach ($especialistas as $row):
                     $id = (int) $row['id'];
                     $estado = $row['disponibilidad'] ?? 'Sin Registro';
@@ -285,81 +381,266 @@ function foto_especialista(array $row, string $raizApp): string
                     $puede_gestionar = $es_jefe || $id === $id_logueado;
                     $textoBusqueda = mb_strtolower(trim(($row['especialista'] ?? '') . ' ' . ($row['ci'] ?? '') . ' ' . ($row['area_especifica'] ?? '')), 'UTF-8');
                 ?>
-                <div class="col tarjeta-especialista"
+                <div class="tarjeta-especialista"
                      data-search="<?php echo e($textoBusqueda); ?>"
                      data-rol="<?php echo e($rol_fila); ?>"
                      data-estado="<?php echo $estado === 'Activo' ? 'Activo' : 'Ausente'; ?>">
-                    <div class="card h-100 user-card shadow-sm <?php echo $clase_area; ?>">
-                        <div class="card-body text-center p-4">
-                            <div class="d-flex justify-content-between align-items-start mb-2">
-                                <div class="d-flex flex-wrap gap-1">
-                                    <span class="badge <?php echo $rol_fila === 'Jefe' ? 'bg-warning text-dark' : 'bg-light text-secondary border'; ?>">
-                                        <?php echo e($rol_fila); ?>
-                                    </span>
-                                    <?php if ($estatusCuenta !== 'Activo'): ?>
-                                        <span class="badge <?php echo $estatusCuenta === 'Bloqueado' ? 'bg-danger' : 'bg-secondary'; ?>">
-                                            Cuenta <?php echo e($estatusCuenta); ?>
-                                        </span>
-                                    <?php endif; ?>
-                                </div>
-                                <span class="text-end">
-                                    <span class="status-dot" style="background-color: <?php echo $color_estado; ?>;"></span>
-                                    <small class="fw-bold text-muted"><?php echo e($estado); ?></small>
+                    <article class="cp-person <?php echo $clase_area; ?>">
+                        <div class="cp-person__top">
+                            <div class="cp-person__tags">
+                                <span class="f-badge <?php echo $rol_fila === 'Jefe' ? 'f-badge--gold' : 'f-badge--neutral'; ?>">
+                                    <?php echo e($rol_fila); ?>
                                 </span>
-                            </div>
-
-                            <div class="photo-wrapper">
-                                <?php if ($ruta_foto !== ''): ?>
-                                    <img src="<?php echo e($ruta_foto); ?>" class="user-photo" alt="Foto de <?php echo e($row['especialista']); ?>">
-                                <?php else: ?>
-                                    <i class="fas fa-user-circle no-photo-icon"></i>
+                                <?php if ($estatusCuenta !== 'Activo'): ?>
+                                    <span class="f-badge <?php echo $estatusCuenta === 'Bloqueado' ? 'f-badge--urgente' : 'f-badge--neutral'; ?>">
+                                        Cuenta <?php echo e($estatusCuenta); ?>
+                                    </span>
                                 <?php endif; ?>
                             </div>
+                            <span class="cp-person__state">
+                                <span class="status-dot" style="background-color: <?php echo $color_estado; ?>;"></span>
+                                <?php echo e($estado); ?>
+                            </span>
+                        </div>
 
-                            <h5 class="fw-bold text-dark mb-1"><?php echo e($row['especialista']); ?></h5>
-                            <p class="badge bg-light text-secondary border mb-2"><?php echo e($row['area_especifica']); ?></p>
-                            <?php if ($es_jefe && !empty($row['ci'])): ?>
-                                <div class="small text-muted mb-2">
-                                    <span class="me-2"><strong>CI:</strong> <?php echo e($row['ci']); ?></span>
-                                    <span><strong>ID:</strong> #<?php echo $id; ?></span>
-                                </div>
-                            <?php endif; ?>
-
-                            <div class="small text-muted mb-3" style="min-height: 42px;">
-                                <?php if (!empty($row['celular'])): ?>
-                                    <div><i class="fas fa-mobile-alt me-1 text-success"></i><?php echo e($row['celular']); ?></div>
-                                <?php endif; ?>
-                                <?php if (!empty($row['correo'])): ?>
-                                    <div class="text-truncate" title="<?php echo e($row['correo']); ?>"><i class="fas fa-envelope me-1 text-success"></i><?php echo e($row['correo']); ?></div>
-                                <?php endif; ?>
-                                <?php if (empty($row['celular']) && empty($row['correo'])): ?>
-                                    <span class="fst-italic">Sin datos de contacto</span>
-                                <?php endif; ?>
-                            </div>
-
-                            <?php if ($puede_gestionar): ?>
-                                <div class="d-grid gap-2">
-                                    <button class="btn btn-dark rounded-pill fw-bold shadow-sm py-2"
-                                            data-bs-toggle="modal" data-bs-target="#gestionar<?php echo $id; ?>">
-                                        <i class="fas fa-clock me-2"></i>Actualizar Estado
-                                    </button>
-                                    <?php if ($es_jefe): ?>
-                                        <button class="btn btn-outline-success rounded-pill fw-bold py-2"
-                                                data-bs-toggle="modal" data-bs-target="#editar<?php echo $id; ?>">
-                                            <i class="fas fa-user-edit me-2"></i>Editar Ficha
-                                        </button>
-                                    <?php endif; ?>
-                                </div>
+                        <div class="cp-person__photo">
+                            <?php if ($ruta_foto !== ''): ?>
+                                <img src="<?php echo e($ruta_foto); ?>" class="user-photo" alt="Foto de <?php echo e($row['especialista']); ?>">
                             <?php else: ?>
-                                <span class="text-muted small">Solo lectura</span>
+                                <i class="fas fa-user-circle no-photo-icon" aria-hidden="true"></i>
                             <?php endif; ?>
                         </div>
-                    </div>
+
+                        <h3 class="cp-person__name"><?php echo e($row['especialista']); ?></h3>
+                        <div><span class="cp-person__area"><?php echo e($row['area_especifica']); ?></span></div>
+
+                        <?php if ($es_jefe && !empty($row['ci'])): ?>
+                            <p class="cp-person__meta"><strong>CI:</strong> <?php echo e($row['ci']); ?> · <strong>ID:</strong> #<?php echo $id; ?></p>
+                        <?php endif; ?>
+
+                        <div class="cp-person__contact">
+                            <?php if (!empty($row['celular'])): ?>
+                                <div><i class="fas fa-mobile-alt" aria-hidden="true"></i> <?php echo e($row['celular']); ?></div>
+                            <?php endif; ?>
+                            <?php if (!empty($row['correo'])): ?>
+                                <div title="<?php echo e($row['correo']); ?>"><i class="fas fa-envelope" aria-hidden="true"></i> <?php echo e($row['correo']); ?></div>
+                            <?php endif; ?>
+                            <?php if (empty($row['celular']) && empty($row['correo'])): ?>
+                                <div class="fst-italic">Sin datos de contacto</div>
+                            <?php endif; ?>
+                        </div>
+
+                        <?php if ($puede_gestionar): ?>
+                            <div class="cp-person__actions">
+                                <button type="button" class="f-btn f-btn--primary f-btn--sm f-btn--block"
+                                        data-bs-toggle="modal" data-bs-target="#gestionar<?php echo $id; ?>">
+                                    <i class="fas fa-clock" aria-hidden="true"></i> Actualizar estado
+                                </button>
+                                <?php if ($es_jefe): ?>
+                                    <button type="button" class="f-btn f-btn--light f-btn--sm f-btn--block"
+                                            data-bs-toggle="modal" data-bs-target="#editar<?php echo $id; ?>">
+                                        <i class="fas fa-user-pen" aria-hidden="true"></i> Editar ficha
+                                    </button>
+                                <?php endif; ?>
+                            </div>
+                        <?php else: ?>
+                            <p class="cp-person__readonly">Solo lectura</p>
+                        <?php endif; ?>
+                    </article>
                 </div>
                 <?php endforeach; ?>
             </div>
-        </main>
-    </div>
+            </div>
+        </div>
+
+        <?php if ($es_jefe): ?>
+        <section class="f-card f-mt-4" id="solicitantes">
+            <div class="f-card__header">
+                <h2 class="f-card__title"><i class="fas fa-user-graduate" aria-hidden="true"></i> Cuentas de solicitantes</h2>
+                <span class="f-badge f-badge--neutral"><i class="fas fa-users" aria-hidden="true"></i> <span id="contadorSolicitantes"><?php echo count($solicitantes); ?></span> cuentas</span>
+            </div>
+            <div class="f-card__body">
+                <div class="f-toolbar">
+                    <div class="f-toolbar__group">
+                        <div class="f-search">
+                            <i class="fas fa-search" aria-hidden="true"></i>
+                            <input type="search" id="filtroSolicitantes" class="f-input" placeholder="Buscar por nombre, cédula, ubicación o extensión..." aria-label="Buscar solicitantes">
+                        </div>
+                    </div>
+                    <div class="f-toolbar__group">
+                        <span class="f-hint" style="margin:0">Solo el Jefe puede administrar estas cuentas.</span>
+                    </div>
+                </div>
+
+                <div class="f-table-wrap">
+                    <table class="f-table" id="tablaSolicitantes">
+                        <thead>
+                            <tr>
+                                <th>Cédula</th>
+                                <th>Nombre</th>
+                                <th>Ubicación</th>
+                                <th>Ext.</th>
+                                <th>Estado</th>
+                                <th>Último intento</th>
+                                <th class="f-table__actions">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if ($solicitantes === []): ?>
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted py-4">No hay cuentas de solicitantes registradas.</td>
+                                </tr>
+                            <?php endif; ?>
+                            <?php foreach ($solicitantes as $solicitante):
+                                $ciSol = (string) ($solicitante['ci'] ?? '');
+                                $nombreSol = (string) ($solicitante['nombre'] ?? '');
+                                $estadoCuenta = (string) ($solicitante['estatus_cuenta'] ?? 'Pendiente');
+                                $intentos = (int) ($solicitante['intentos_fallidos'] ?? 0);
+                                $ultimo = $solicitante['ultimo_intento_fallido'] ?? null;
+                                $badgeCuenta = match ($estadoCuenta) {
+                                    'Activo' => 'f-badge--success',
+                                    'Bloqueado' => 'f-badge--urgente',
+                                    'Pendiente' => 'f-badge--gold',
+                                    default => 'f-badge--neutral',
+                                };
+                                $busquedaSol = mb_strtolower(trim($ciSol . ' ' . $nombreSol . ' ' . ($solicitante['ubicacion'] ?? '') . ' ' . ($solicitante['extension'] ?? '')), 'UTF-8');
+                            ?>
+                            <tr data-search="<?php echo e($busquedaSol); ?>">
+                                <td><strong><?php echo e($ciSol); ?></strong></td>
+                                <td><?php echo e($nombreSol); ?></td>
+                                <td><?php echo e($solicitante['ubicacion'] ?? '—'); ?></td>
+                                <td><?php echo e($solicitante['extension'] ?? '—'); ?></td>
+                                <td><span class="f-badge <?php echo $badgeCuenta; ?>"><?php echo e($estadoCuenta); ?></span></td>
+                                <td>
+                                    <?php if (!empty($ultimo)): ?>
+                                        <?php echo e(date('d/m/Y h:i A', strtotime((string) $ultimo))); ?>
+                                        <?php if ($intentos > 0): ?>
+                                            <small class="text-muted d-block"><?php echo $intentos; ?> intento(s)</small>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="text-muted">—</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="f-table__actions">
+                                    <?php if ($estadoCuenta !== 'Activo'): ?>
+                                        <form action="gestionar_solicitante.php" method="POST" style="display:inline">
+                                            <?php echo csrf_field(); ?>
+                                            <input type="hidden" name="ci" value="<?php echo e($ciSol); ?>">
+                                            <input type="hidden" name="accion" value="activar">
+                                            <button type="submit" class="f-btn f-btn--primary f-btn--sm" title="Activar cuenta">
+                                                <i class="fas fa-user-check" aria-hidden="true"></i> Activar
+                                            </button>
+                                        </form>
+                                    <?php else: ?>
+                                        <form action="gestionar_solicitante.php" method="POST" style="display:inline" onsubmit="return confirm('¿Desactivar esta cuenta de solicitante?');">
+                                            <?php echo csrf_field(); ?>
+                                            <input type="hidden" name="ci" value="<?php echo e($ciSol); ?>">
+                                            <input type="hidden" name="accion" value="desactivar">
+                                            <button type="submit" class="f-btn f-btn--light f-btn--sm" title="Desactivar cuenta">
+                                                <i class="fas fa-user-slash" aria-hidden="true"></i> Desactivar
+                                            </button>
+                                        </form>
+                                    <?php endif; ?>
+
+                                    <?php if ($estadoCuenta === 'Bloqueado' || $intentos > 0): ?>
+                                        <form action="gestionar_solicitante.php" method="POST" style="display:inline">
+                                            <?php echo csrf_field(); ?>
+                                            <input type="hidden" name="ci" value="<?php echo e($ciSol); ?>">
+                                            <input type="hidden" name="accion" value="desbloquear">
+                                            <button type="submit" class="f-btn f-btn--light f-btn--sm" title="Desbloquear cuenta">
+                                                <i class="fas fa-lock-open" aria-hidden="true"></i> Desbloquear
+                                            </button>
+                                        </form>
+                                    <?php endif; ?>
+
+                                    <form action="gestionar_solicitante.php" method="POST" style="display:inline" onsubmit="return confirm('¿Generar una contraseña temporal para esta cuenta?');">
+                                        <?php echo csrf_field(); ?>
+                                        <input type="hidden" name="ci" value="<?php echo e($ciSol); ?>">
+                                        <input type="hidden" name="accion" value="reset">
+                                        <button type="submit" class="f-btn f-btn--light f-btn--sm" title="Restablecer contraseña">
+                                            <i class="fas fa-key" aria-hidden="true"></i> Restablecer
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        <?php endif; ?>
+
+        <?php if ($es_jefe): ?>
+        <section class="f-card f-mt-4" id="areas">
+            <div class="f-card__header">
+                <h2 class="f-card__title"><i class="fas fa-sitemap" aria-hidden="true"></i> Catálogo de áreas</h2>
+                <span class="f-badge f-badge--neutral"><i class="fas fa-tags" aria-hidden="true"></i> <span id="contadorAreas"><?php echo count($areas); ?></span> áreas</span>
+            </div>
+            <div class="f-card__body">
+                <form action="gestionar_area.php" method="POST" class="f-toolbar" style="margin-bottom:16px;">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="accion" value="crear">
+                    <div class="f-toolbar__group" style="flex:1 1 auto;">
+                        <input type="text" name="nombre" class="f-input" placeholder="Nombre del área (ej. Redes)" maxlength="100" required aria-label="Nombre del área">
+                        <input type="text" name="especialidad" class="f-input" placeholder="Especialidad (ej. Infraestructura)" maxlength="100" required aria-label="Especialidad del área">
+                    </div>
+                    <div class="f-toolbar__group">
+                        <button type="submit" class="f-btn f-btn--primary f-btn--sm">
+                            <i class="fas fa-plus" aria-hidden="true"></i> Añadir área
+                        </button>
+                    </div>
+                </form>
+
+                <div class="f-table-wrap">
+                    <table class="f-table">
+                        <thead>
+                            <tr>
+                                <th>Área</th>
+                                <th>Especialidad</th>
+                                <th>Estado</th>
+                                <th class="f-table__actions">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if ($areas === []): ?>
+                                <tr><td colspan="4" class="text-center text-muted py-4">No hay áreas registradas.</td></tr>
+                            <?php endif; ?>
+                            <?php foreach ($areas as $area): ?>
+                                <tr>
+                                    <td><strong><?php echo e($area['nombre']); ?></strong></td>
+                                    <td><?php echo e($area['especialidad']); ?></td>
+                                    <td>
+                                        <span class="f-badge <?php echo (int) $area['activa'] === 1 ? 'f-badge--success' : 'f-badge--neutral'; ?>">
+                                            <?php echo (int) $area['activa'] === 1 ? 'Activa' : 'Inactiva'; ?>
+                                        </span>
+                                    </td>
+                                    <td class="f-table__actions">
+                                        <form action="gestionar_area.php" method="POST" style="display:inline">
+                                            <?php echo csrf_field(); ?>
+                                            <input type="hidden" name="id" value="<?php echo (int) $area['id']; ?>">
+                                            <input type="hidden" name="accion" value="<?php echo (int) $area['activa'] === 1 ? 'desactivar' : 'activar'; ?>">
+                                            <button type="submit" class="f-btn f-btn--light f-btn--sm">
+                                                <i class="fas <?php echo (int) $area['activa'] === 1 ? 'fa-toggle-off' : 'fa-toggle-on'; ?>" aria-hidden="true"></i>
+                                                <?php echo (int) $area['activa'] === 1 ? 'Desactivar' : 'Activar'; ?>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        <?php endif; ?>
+
+    </main>
+
+    <footer class="f-footer">
+        <strong>FONDAS</strong> · Fondo para el Desarrollo Agrario Socialista (Venezuela)<br>
+        Desarrollado por el Departamento de Tecnología e Información © 2026
+    </footer>
 </div>
 
 <!-- MODAL: NUEVO ESPECIALISTA (Solo Jefe) -->
@@ -431,7 +712,7 @@ function foto_especialista(array $row, string $raizApp): string
                         <div class="col-md-6">
                             <label class="form-label fw-bold small">Contraseña *</label>
                             <div class="input-group">
-                                <input type="password" name="password" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
+                                <input type="password" name="password" class="form-control" required minlength="10" autocomplete="new-password" placeholder="Mínimo 10 caracteres">
                                 <button class="btn btn-outline-secondary" type="button" data-toggle-clave title="Mostrar u ocultar contraseña"><i class="fas fa-eye"></i></button>
                                 <button class="btn btn-outline-secondary" type="button" data-generar-clave="crear">Generar</button>
                             </div>
@@ -439,7 +720,7 @@ function foto_especialista(array $row, string $raizApp): string
                         <div class="col-md-6">
                             <label class="form-label fw-bold small">Confirmar contraseña *</label>
                             <div class="input-group">
-                                <input type="password" name="password_conf" class="form-control" required minlength="8" autocomplete="new-password" placeholder="Repita la contraseña">
+                                <input type="password" name="password_conf" class="form-control" required minlength="10" autocomplete="new-password" placeholder="Repita la contraseña">
                                 <button class="btn btn-outline-secondary" type="button" data-toggle-clave title="Mostrar u ocultar contraseña"><i class="fas fa-eye"></i></button>
                             </div>
                         </div>
@@ -511,7 +792,7 @@ function foto_especialista(array $row, string $raizApp): string
 </div>
 
 <?php if ($es_jefe): ?>
-<!-- MODAL: BITÁCORA -->
+<!-- MODAL: BITACORA -->
 <div class="modal fade" id="modalHistorial" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl">
         <div class="modal-content shadow-lg">
@@ -706,7 +987,7 @@ function foto_especialista(array $row, string $raizApp): string
                         <div class="col-md-6">
                             <label class="form-label fw-bold small">Nueva contraseña</label>
                             <div class="input-group">
-                                <input type="password" name="password" class="form-control" minlength="8" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
+                                <input type="password" name="password" class="form-control" minlength="10" autocomplete="new-password" placeholder="Mínimo 10 caracteres">
                                 <button class="btn btn-outline-secondary" type="button" data-toggle-clave title="Mostrar u ocultar contraseña"><i class="fas fa-eye"></i></button>
                                 <button class="btn btn-outline-secondary" type="button" data-generar-clave="editar<?php echo $id; ?>">Generar</button>
                             </div>
@@ -714,7 +995,7 @@ function foto_especialista(array $row, string $raizApp): string
                         <div class="col-md-6">
                             <label class="form-label fw-bold small">Confirmar nueva contraseña</label>
                             <div class="input-group">
-                                <input type="password" name="password_conf" class="form-control" minlength="8" autocomplete="new-password" placeholder="Repita la contraseña">
+                                <input type="password" name="password_conf" class="form-control" minlength="10" autocomplete="new-password" placeholder="Repita la contraseña">
                                 <button class="btn btn-outline-secondary" type="button" data-toggle-clave title="Mostrar u ocultar contraseña"><i class="fas fa-eye"></i></button>
                             </div>
                         </div>
@@ -753,7 +1034,7 @@ document.addEventListener('DOMContentLoaded', function () {
         toggleCampos(id);
     });
 
-    // Vista previa de fotografías.
+    // Vista previa de fotografias.
     document.querySelectorAll('input[type="file"][data-preview]').forEach(function (input) {
         input.addEventListener('change', function () {
             const preview = document.getElementById(input.dataset.preview);
@@ -859,8 +1140,25 @@ document.addEventListener('DOMContentLoaded', function () {
         if (el) el.addEventListener('input', aplicarFiltrosPersonal);
         if (el && el.tagName === 'SELECT') el.addEventListener('change', aplicarFiltrosPersonal);
     });
+
+    // Filtro en vivo de cuentas de solicitantes (solo Jefe).
+    const filtroSolicitantes = document.getElementById('filtroSolicitantes');
+    const contadorSolicitantes = document.getElementById('contadorSolicitantes');
+    if (filtroSolicitantes) {
+        filtroSolicitantes.addEventListener('input', function () {
+            const q = filtroSolicitantes.value.trim().toLowerCase();
+            let visibles = 0;
+            document.querySelectorAll('#tablaSolicitantes tbody tr').forEach(function (tr) {
+                const show = !q || (tr.dataset.search || '').includes(q);
+                tr.style.display = show ? '' : 'none';
+                if (show) visibles++;
+            });
+            if (contadorSolicitantes) contadorSolicitantes.textContent = String(visibles);
+        });
+    }
 });
 </script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="../assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="../assets/theme/fondas-ui.js"></script>
 </body>
 </html>

@@ -4,288 +4,173 @@ require_once __DIR__ . '/includes/bootstrap.php';
 if (is_logged_in()) {
     redirect(home_url());
 }
+
+$errorMessage = '';
+if (isset($_GET['error'])) {
+    $errorCode = (string) $_GET['error'];
+    $errorMessage = match ($errorCode) {
+        'no_registrado' => 'Cédula no registrada. Por favor regístrese.',
+        'sin_clave' => 'Aún no ha creado su contraseña. Vaya a Registrarse.',
+        'clave_incorrecta', '1' => 'Cédula o contraseña incorrecta.',
+        'bloqueado' => 'Cuenta bloqueada temporalmente por intentos fallidos. Intente más tarde.',
+        'inactivo' => 'La cuenta no está activa. Contacte a la oficina de tecnología.',
+        default => '',
+    };
+}
 ?>
 <!DOCTYPE html>
 <html lang="es" translate="no">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Acceso al Sistema - FONDAS</title>
     <meta name="robots" content="noindex, nofollow">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <meta name="color-scheme" content="light">
+
+    <!-- Imagen de fondo anticipada: evita el "salto" al cargar -->
+    <link rel="preload" as="image" href="img/logo4.png">
+
+    <link rel="stylesheet" href="assets/theme/fondas-ui.css">
+    <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
+
     <style>
-        body, html { height: 100%; margin: 0; font-family: 'Segoe UI', Tahoma, sans-serif; overflow: hidden; }
-
-        
-        /* Fondo con imagen logo5.png */
-        .bg {
-            background-image: url("img/logo4.png");
-            height: 100%;
-            background-position: center;
-            background-repeat: no-repeat;
-            background-size: cover;
+        .auth-hint {
             display: flex;
-            justify-content: flex-end;
-            align-items: center;
-            padding-right: 8%;
-            position: relative;
+            align-items: flex-start;
+            gap: 9px;
+            margin-top: 16px;
+            padding: 11px 13px;
+            border-radius: 12px;
+            background: var(--f-green-50);
+            border: 1px solid var(--f-line);
+            color: var(--f-muted);
+            font-size: .74rem;
+            line-height: 1.5;
         }
+        .auth-hint i { color: var(--f-green-600); margin-top: 2px; }
 
-        .bg::before {
-            content: "";
+        .auth-badge {
             position: absolute;
-            inset: 0;
-            background: rgba(255,255,255,0.08);
-            backdrop-filter: blur(0.7px);
-            z-index: 0;
-        }
-
-        .login-box {
-            position: relative;
+            left: 22px;
+            bottom: 22px;
             z-index: 1;
-            background-color: rgba(255, 255, 255, 0.90);
-            width: 360px;
-            padding: 40px 30px;
-            border-radius: 18px;
-            box-shadow: 0 18px 45px rgba(33, 45, 69, 0.10), 0 0 0 1px rgba(46, 125, 50, 0.08);
-            text-align: center;
-            border: 1px solid rgba(46, 125, 50, 0.35);
-            transition: box-shadow 0.3s ease, transform 0.3s ease;
-        }
-
-        .login-box:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 22px 55px rgba(33, 45, 69, 0.14), 0 0 25px rgba(46, 125, 50, 0.18);
-        }
-
-        /* Logo institucional (logo1.png) destacado */
-        .logo-top { 
-            width: 160px; /* Tamaño grande solicitado */
-            height: auto;
-            margin-bottom: 30px; 
-            filter: drop-shadow(0 0 12px rgba(255, 255, 255, 1)); /* Brillo blanco para resaltar */
-        }
-
-        select, input {
-            width: 100%;
-            padding: 14px;
-            margin: 10px 0;
-            border: 1px solid #ccc;
-            border-radius: 5px;
-            box-sizing: border-box;
-            font-size: 15px;
-            transition: 0.3s;
-        }
-
-        .input-group {
-            display: flex;
-            gap: 10px;
-            margin: 10px 0;
-        }
-        
-        .input-group select {
-            width: 25%;
-            margin: 0;
-            cursor: pointer;
-            text-align: center;
-        }
-        
-        .input-group input {
-            width: 75%;
-            margin: 0;
-        }
-
-        /* Enfoque en Verde Institucional */
-        input:focus, select:focus {
-            border-color: #2e7d32;
-            outline: none;
-            box-shadow: 0 0 8px rgba(46, 125, 50, 0.3);
-        }
-
-        /* Botón con el verde de FONDAS */
-        .btn-ingresar {
-            background-color: #2e7d32; 
-            color: white;
-            border: none;
-            padding: 14px;
-            width: 100%;
-            cursor: pointer;
-            font-weight: bold;
-            font-size: 15px;
-            text-transform: uppercase;
-            margin-top: 18px;
-            border-radius: 8px;
-            transition: background 0.3s, transform 0.2s;
-            box-shadow: 0 10px 18px rgba(46, 125, 50, 0.18);
-        }
-
-        .btn-ingresar:hover {
-            background-color: #259143;
-            transform: translateY(-2px);
-        }
-
-        /* Botón de Registro */
-        .btn-registrar {
-            background-color: #f0f0f0;
-            color: #333;
-            border: 1px solid #d1d1d1;
-            padding: 14px;
-            width: 100%;
-            cursor: pointer;
-            font-weight: bold;
-            font-size: 15px;
-            text-transform: uppercase;
-            margin-top: 12px;
-            border-radius: 8px;
-            transition: background 0.3s, transform 0.2s;
-            display: inline-block;
-            text-decoration: none;
-            box-sizing: border-box;
-        }
-
-        .btn-registrar:hover {
-            background-color: #e2e2e2;
-            transform: translateY(-2px);
-        }
-
-        .links {
-            margin-top: 5px;
-            margin-bottom: 20px;
-            font-size: 13px;
-            text-align: center;
-        }
-        
-        /* Links en verde para combinar */
-        .links a { 
-            color: #2e7d32; 
-            text-decoration: none; 
-            font-weight: bold;
-        }
-        .links a:hover { text-decoration: underline; }
-
-        .password-wrap {
-            position: relative;
-            margin: 10px 0;
-        }
-        .password-wrap input {
-            margin: 0;
-            padding-right: 42px;
-        }
-        .toggle-pass-btn {
-            position: absolute;
-            right: 10px;
-            top: 50%;
-            transform: translateY(-50%);
-            background: none;
-            border: none;
-            color: #666;
-            cursor: pointer;
-            font-size: 15px;
-            padding: 4px;
-        }
-        .toggle-pass-btn:hover { color: #2e7d32; }
-
-        /* Botón de Ayuda Flotante */
-        .help-btn {
-            position: fixed;
-            bottom: 25px;
-            right: 25px;
-            background-color: #2e7d32;
-            color: white;
-            width: 55px;
-            height: 55px;
-            border-radius: 50%;
-            display: flex;
-            justify-content: center;
+            display: inline-flex;
             align-items: center;
-            font-size: 26px;
-            text-decoration: none;
-            box-shadow: 0 4px 15px rgba(46, 125, 50, 0.4);
-            transition: transform 0.3s, background-color 0.3s;
-            z-index: 1000;
+            gap: 9px;
+            padding: 9px 14px;
+            border-radius: 999px;
+            color: #fff;
+            background: rgba(7, 43, 25, .62);
+            border: 1px solid rgba(255, 255, 255, .22);
+            font-size: .72rem;
+            font-weight: 600;
+            letter-spacing: .03em;
         }
+        .auth-badge i { color: #9be8bd; }
 
-        .help-btn:hover {
-            transform: scale(1.1);
-            background-color: #1b5e20;
-            color: white;
-        }
+        .auth-form .f-field:last-of-type { margin-bottom: 14px; }
+
+        @media (max-width: 900px) { .auth-badge { display: none; } }
     </style>
 </head>
-<body>
+<body class="f-body">
 
-    <div class="bg">
-        <div class="login-box">
-            <img src="img/logo1.png" alt="Logo FONDAS" class="logo-top">
+    <main class="f-auth" style="background-image: url('img/logo4.png');">
+        <div class="auth-badge">
+            <i class="fas fa-shield-halved" aria-hidden="true"></i>
+            Acceso institucional seguro
+        </div>
+
+        <div class="f-auth__panel">
+            <img src="img/logo1.png" alt="Logo FONDAS" class="f-auth__logo" width="158" height="60"
+                 decoding="async" fetchpriority="high">
+
+            <h1 class="f-auth__title">Sistema de Gestión de Incidencias</h1>
+            <p class="f-auth__subtitle">Ingrese con su cédula y contraseña institucional para continuar.</p>
 
             <?php foreach (flashes() as $flash): ?>
-                <div style="background-color: <?php echo $flash['type'] === 'success' ? '#d1e7dd' : '#f8d7da'; ?>; color: <?php echo $flash['type'] === 'success' ? '#0f5132' : '#842029'; ?>; border: 1px solid <?php echo $flash['type'] === 'success' ? '#badbcc' : '#f5c2c7'; ?>; padding: 10px; border-radius: 5px; margin-bottom: 15px; font-size: 14px; text-align: center; font-weight: bold;">
-                    <?php echo e($flash['message']); ?>
+                <?php
+                $flashType = (string) ($flash['type'] ?? 'info');
+                $alertClass = in_array($flashType, ['success', 'warning', 'danger'], true)
+                    ? 'f-alert--' . $flashType
+                    : 'f-alert--info';
+                ?>
+                <div class="f-alert <?php echo $alertClass; ?>" role="alert">
+                    <i class="fas <?php echo $flashType === 'success' ? 'fa-circle-check' : ($flashType === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-exclamation'); ?>" aria-hidden="true"></i>
+                    <p><?php echo e($flash['message']); ?></p>
                 </div>
             <?php endforeach; ?>
 
-            <?php if (isset($_GET['error'])): ?>
-                <?php 
-                    $mensaje = "";
-                    if ($_GET['error'] == 'no_registrado') {
-                        $mensaje = "Cédula no registrada. Por favor regístrese.";
-                    } elseif ($_GET['error'] == 'sin_clave') {
-                        $mensaje = "Aún no ha creado su contraseña. Vaya a Registrarse.";
-                    } elseif ($_GET['error'] == 'clave_incorrecta') {
-                        $mensaje = "Cédula o contraseña incorrecta.";
-                    } elseif ($_GET['error'] == 'bloqueado') {
-                        $mensaje = "Cuenta bloqueada temporalmente por intentos fallidos. Intente más tarde.";
-                    } elseif ($_GET['error'] == 'inactivo') {
-                        $mensaje = "La cuenta no está activa. Contacte a la oficina de tecnología.";
-                    } elseif ($_GET['error'] == '1') {
-                        $mensaje = "Cédula o contraseña incorrecta.";
+            <?php if ($errorMessage !== ''): ?>
+                <div class="f-alert f-alert--danger" role="alert" data-persist>
+                    <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+                    <p><?php echo e($errorMessage); ?></p>
+                </div>
+                <script>
+                    // Limpiar la URL para que el error no reaparezca al recargar.
+                    if (window.history.replaceState) {
+                        window.history.replaceState(null, '', window.location.pathname);
                     }
-                ?>
-                <?php if ($mensaje !== ""): ?>
-                    <div style="background-color: #f8d7da; color: #842029; border: 1px solid #f5c2c7; padding: 10px; border-radius: 5px; margin-bottom: 15px; font-size: 14px; text-align: center; font-weight: bold;">
-                        ⚠️ <?php echo e($mensaje); ?>
-                    </div>
-                    <script>
-                        // Limpiar la URL para que si el usuario recarga la página, el error no vuelva a aparecer
-                        if (window.history.replaceState) {
-                            window.history.replaceState(null, null, window.location.pathname);
-                        }
-                    </script>
-                <?php endif; ?>
+                </script>
             <?php endif; ?>
 
-            <form action="validar_login.php" method="POST">
+            <form action="validar_login.php" method="POST" autocomplete="on" class="auth-form">
                 <?php echo csrf_field(); ?>
-                <div class="input-group">
-                    <select name="tipo_doc" required translate="no">
-                        <option value="V" selected>V</option>
-                        <option value="E">E</option>
-                        <option value="J">J</option>
-                    </select>
-                    <input type="text" name="ci" placeholder="Cédula"
-                           inputmode="numeric" maxlength="15"
-                           pattern="[0-9]{5,15}"
-                           title="Ingrese solo números (entre 5 y 15 dígitos)"
-                           oninput="this.value = this.value.replace(/\D/g, '').slice(0, 15);"
-                           required>
+
+                <div class="f-field">
+                    <label class="f-label" for="ci">Cédula de identidad</label>
+                    <div class="f-input-group">
+                        <select name="tipo_doc" class="f-select" required translate="no" aria-label="Tipo de documento">
+                            <option value="V" selected>V</option>
+                            <option value="E">E</option>
+                            <option value="J">J</option>
+                        </select>
+                        <input type="text" id="ci" name="ci" class="f-input" placeholder="Ej: 12345678"
+                               inputmode="numeric" maxlength="15" autocomplete="username"
+                               pattern="[0-9]{5,15}"
+                               title="Ingrese solo números (entre 5 y 15 dígitos)"
+                               oninput="this.value = this.value.replace(/\D/g, '').slice(0, 15);"
+                               autofocus required>
+                    </div>
                 </div>
 
-                <div class="password-wrap">
-                    <input type="password" id="loginPassword" name="password" placeholder="Contraseña" required>
-                    <button type="button" class="toggle-pass-btn" aria-label="Mostrar u ocultar contraseña"
-                            onclick="var p=document.getElementById('loginPassword'); var i=this.querySelector('i'); if(p.type==='password'){p.type='text';i.className='fas fa-eye-slash';}else{p.type='password';i.className='fas fa-eye';}">
-                        <i class="fas fa-eye"></i>
-                    </button>
+                <div class="f-field">
+                    <label class="f-label" for="loginPassword">Contraseña</label>
+                    <div class="f-input-wrap">
+                        <input type="password" id="loginPassword" name="password" class="f-input"
+                               placeholder="Ingrese su contraseña" autocomplete="current-password"
+                               enterkeyhint="go" required>
+                        <button type="button" class="f-input-wrap__btn"
+                                data-password-toggle="#loginPassword"
+                                aria-label="Mostrar u ocultar contraseña">
+                            <i class="fas fa-eye" aria-hidden="true"></i>
+                        </button>
+                    </div>
                 </div>
 
-                <div class="links">
-                    <a href="gestion_clave.php" style="color: #0d6efd;">¿Olvidó su contraseña?</a>
+                <div class="f-auth__links">
+                    <a href="gestion_clave.php"><i class="fas fa-key" aria-hidden="true"></i> ¿Olvidó su contraseña?</a>
+                    <a href="registro_usuario.php"><i class="fas fa-user-plus" aria-hidden="true"></i> Crear cuenta</a>
                 </div>
 
-                <button type="submit" class="btn-ingresar">INGRESAR AL SISTEMA</button>
-                <a href="registro_usuario.php" class="btn-registrar">REGISTRARSE</a>
+                <button type="submit" class="f-btn f-btn--primary f-btn--lg f-btn--block">
+                    <i class="fas fa-arrow-right-to-bracket" aria-hidden="true"></i>
+                    Ingresar al sistema
+                </button>
             </form>
-        </div>
-    </div>
 
+            <div class="auth-hint">
+                <i class="fas fa-circle-info" aria-hidden="true"></i>
+                <span>Si es su primer acceso, registre su cuenta con la cédula y extensión asignadas antes de iniciar sesión.</span>
+            </div>
+
+            <div class="f-auth__footer">
+                <strong>FONDAS</strong> · Fondo para el Desarrollo Agrario Socialista<br>
+                Departamento de Tecnología e Información © 2026
+            </div>
+        </div>
+    </main>
+
+    <script src="assets/theme/fondas-ui.js"></script>
 </body>
 </html>

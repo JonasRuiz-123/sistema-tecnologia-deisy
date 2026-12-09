@@ -23,15 +23,28 @@ try {
         redirect('gestion_clave.php');
     }
 
+    // Límite persistente por IP y cédula para la recuperación.
+    if (!throttle_hit($db, 'recuperacion_ip', '', 60, 900) || !throttle_hit($db, 'recuperacion_ci', $documento, 5, 900)) {
+        audit_log($db, 'Recuperación Bloqueada', 'Demasiados intentos de recuperación desde la misma IP o cédula.', $documento, client_ip());
+        flash('danger', 'Demasiados intentos de recuperación. Espere unos minutos.');
+        redirect('gestion_clave.php');
+    }
+
     $userType = null;
     $displayName = null;
 
-    // Especialistas: cédula + ID interno (dato que entrega la oficina de tecnología).
+    // Especialistas: cédula + correo registrado (sin exponer el ID interno).
     $stmt = $db->prepare(
-        'SELECT id, ci, especialista, estatus_cuenta
-         FROM especialista WHERE ci = :ci AND id = :id LIMIT 1'
+        "SELECT id, ci, especialista, estatus_cuenta
+         FROM especialista
+         WHERE ci = :ci AND correo IS NOT NULL AND correo <> ''
+           AND LOWER(correo) = :correo
+         LIMIT 1"
     );
-    $stmt->execute([':ci' => $documento, ':id' => $validacion]);
+    $stmt->execute([
+        ':ci' => $documento,
+        ':correo' => mb_strtolower($validacion, 'UTF-8'),
+    ]);
     $staff = $stmt->fetch();
 
     if ($staff) {
@@ -87,6 +100,8 @@ try {
         ':token_hash' => $hash,
         ':expires_at' => $expires,
     ]);
+
+    throttle_reset($db, 'recuperacion_ci', $documento);
 
     audit_log($db, 'Recuperación Iniciada', 'Se generó un token temporal de recuperación.', $displayName, client_ip());
     redirect('nueva_clave.php?token=' . urlencode($token));

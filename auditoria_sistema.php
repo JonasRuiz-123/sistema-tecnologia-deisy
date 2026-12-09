@@ -12,34 +12,17 @@ $db = (new Database())->getConnection();
 $user = current_user();
 $nombre_usuario = (string) ($user['nombre'] ?? 'Usuario');
 
-// Consultar los registros de auditoría
-$sql = "SELECT 
-            a.id_auditoria,
-            a.id_solicitud,
-            a.estatus_anterior,
-            a.estatus_nuevo,
-            a.usuario_que_cambio,
-            a.cedula_usuario,
-            a.rol_usuario,
-            a.direccion_ip,
-            a.user_agent,
-            a.fecha_movimiento,
-            s.descripcion AS detalle_ticket
-        FROM auditoria_solicitudes a
-        LEFT JOIN solicitud s ON a.id_solicitud = s.id
-        ORDER BY a.fecha_movimiento DESC";
-
-$stmt = $db->prepare($sql);
-$stmt->execute();
-$logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-// Consultar los registros de auditoría general (Accesos y BD)
-$sql_gen = "SELECT id, tipo_movimiento, descripcion, usuario, direccion_ip, fecha 
-            FROM auditoria_general 
-            ORDER BY fecha DESC";
-$stmt_gen = $db->prepare($sql_gen);
-$stmt_gen->execute();
-$logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
+// Las tablas de auditoría se cargan bajo demanda desde
+// ajax/auditoria_datatable.php (procesamiento en servidor), sin traer
+// todos los registros a la página.
+$totalTicketsAudit = 0;
+$totalGeneralAudit = 0;
+try {
+    $totalTicketsAudit = (int) $db->query('SELECT COUNT(*) FROM auditoria_solicitudes')->fetchColumn();
+    $totalGeneralAudit = (int) $db->query('SELECT COUNT(*) FROM auditoria_general')->fetchColumn();
+} catch (Throwable $exception) {
+    app_log('Error al contar auditoría', ['error' => $exception->getMessage()]);
+}
 ?>
 
 <!DOCTYPE html>
@@ -47,7 +30,10 @@ $logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
 
 <head>
     <meta charset="UTF-8">
-    <title>Módulo de Auditoría Forense - FONDAS</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auditoría Forense - FONDAS</title>
+    <link rel="stylesheet" href="assets/theme/fondas-ui.css">
+    <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -442,192 +428,307 @@ $logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
         }
     </style>
     <!-- DataTables CSS -->
-    <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.css">
+    <link rel="stylesheet" type="text/css" href="assets/vendor/datatables/jquery.dataTables.min.css">
+    <style>
+        /* ---- Auditoría forense: capa visual sobre el JS existente ---- */
+        .btn-tab { border: 1px solid var(--f-line); background: #fff; color: var(--f-muted); }
+        .btn-tab.active-tab {
+            background: linear-gradient(135deg, var(--f-green-600), var(--f-green-800));
+            border-color: var(--f-green-800);
+            color: #fff;
+            box-shadow: 0 8px 18px rgba(23, 114, 69, .2);
+        }
+        .btn-tab:hover:not(.active-tab) { border-color: var(--f-green-200); color: var(--f-green-700); transform: translateY(-1px); }
+
+        .f-toolbar .f-search .f-input { padding-left: 38px; }
+
+        /* Estados: conserva las clases que usa el JS (.abierto/.proceso/.cerrado) */
+        .status-pill {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: .68rem;
+            font-weight: 800;
+            letter-spacing: .03em;
+            text-transform: uppercase;
+            border: 1px solid transparent;
+            min-width: 74px;
+            text-align: center;
+        }
+        .status-pill.abierto { background: #fff8e1; color: #8a6d00; border-color: #ffe08a; }
+        .status-pill.proceso { background: var(--f-blue-soft); color: #0b5aa0; border-color: #bfdcfb; }
+        .status-pill.cerrado { background: #eef2f0; color: #5c6f67; border-color: #d7e0dc; }
+
+        .info-secundaria { display: block; margin-top: 3px; color: var(--f-muted); font-size: .78rem; }
+        .ip-address {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 7px;
+            background: #f1f5f3;
+            border: 1px solid var(--f-line);
+            color: var(--f-green-800);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: .74rem;
+        }
+
+        .clickable-row { cursor: pointer; }
+        .clickable-row:hover { background: var(--f-green-50) !important; }
+        .clickable-row-gen { cursor: pointer; }
+
+        /* Ajustes de la tabla dentro de su tarjeta */
+        .f-table-wrap .dataTables_wrapper { padding-top: 4px; }
+        .f-table-wrap .bottom-controls { padding: 0 16px 14px; margin-top: 6px; }
+        .f-body .dataTables_wrapper .dataTables_paginate .paginate_button.current,
+        .f-body .dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
+            background: linear-gradient(135deg, var(--f-green-600), var(--f-green-800)) !important;
+            border-color: var(--f-green-800) !important;
+            color: #fff !important;
+        }
+
+        /* Modales: el JS controla display con jQuery */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 1080;
+            background: rgba(7, 43, 25, .55);
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            backdrop-filter: blur(2px);
+        }
+        .modal-content {
+            position: relative;
+            width: min(860px, 100%);
+            max-height: 90vh;
+            overflow-y: auto;
+            background: #fff;
+            border-radius: 18px;
+            padding: 24px;
+            box-shadow: var(--f-shadow-lg);
+            animation: f-rise .25s ease both;
+        }
+        .modal-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--f-line);
+            color: var(--f-green-800);
+            font-size: 1.1rem;
+            font-weight: 800;
+        }
+        .modal-close {
+            position: absolute;
+            top: 14px;
+            right: 18px;
+            width: 32px;
+            height: 32px;
+            display: grid;
+            place-items: center;
+            border-radius: 999px;
+            color: var(--f-muted);
+            font-size: 1.4rem;
+            line-height: 1;
+            cursor: pointer;
+            transition: background var(--f-transition), color var(--f-transition);
+        }
+        .modal-close:hover { background: var(--f-red-soft); color: var(--f-red); }
+        .modal-body p { margin: 8px 0; font-size: .92rem; color: var(--f-ink); }
+        .modal-body strong { color: var(--f-green-900); }
+
+        @media (max-width: 768px) {
+            .f-toolbar .f-toolbar__group { width: 100%; }
+            .modal-content { padding: 18px; }
+        }
+    </style>
 </head>
 
-<body>
-    <div class="wrapper">
-        <div class="cintillo-container">
-            <img src="img/logo3.png" alt="Cintillo FONDAS" class="cintillo">
+<body class="f-body">
+    <a class="f-skip-link" href="#contenido">Saltar al contenido</a>
+
+<div class="f-shell">
+    <div class="f-cintillo">
+        <img src="img/logo3.png" alt="Banner FONDAS">
+    </div>
+
+    <header class="f-topbar">
+        <div class="f-topbar__left">
+            <a href="views/home_especialista.php" class="f-brand">
+                <span class="f-brand__mark"><i class="fas fa-shield-halved" aria-hidden="true"></i></span>
+                <span class="f-brand__text">
+                    <span class="f-brand__title">Auditoría forense</span>
+                    <span class="f-brand__subtitle">Trazabilidad de movimientos</span>
+                </span>
+            </a>
         </div>
 
-        <nav style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; background-color: #2e7d32; color: white; padding: 12px 30px; box-shadow: 0 4px 10px rgba(0,0,0,0.15);">
-            <div style="font-weight: bold; font-size: 1.1rem; display: flex; align-items: center;">
-                <span style="margin-right: 8px;">🏛️</span> BITÁCORA DE AUDITORÍA FORENSE
-            </div>
-            <div style="display: flex; align-items: center; font-size: 0.9em; flex-wrap: wrap; gap: 15px;">
-                <span style="background: white; color: #333; padding: 6px 15px; border-radius: 50px; font-weight: 500; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                    Usuario: <strong><?php echo htmlspecialchars($nombre_usuario); ?></strong>
-                </span>
-                <a href="views/home_especialista.php" style="color: white; text-decoration: none; border: 1px solid white; padding: 6px 15px; border-radius: 50px; font-weight: bold;">
-                    Volver
-                </a>
-            </div>
-        </nav>
+        <div class="f-topbar__right">
+            <span class="f-topbar__chip">
+                <i class="fas fa-calendar-day" aria-hidden="true"></i>
+                <span data-clock></span>
+            </span>
 
-        <div class="container">
-
-            <div style="display:flex; gap:15px; margin-bottom:20px; border-bottom:2px solid #ddd; padding-bottom:10px;">
-                <button id="btnTabTickets" class="btn-tab active-tab">Historial de Tickets</button>
-                <button id="btnTabGeneral" class="btn-tab">Auditoría Global (Accesos / BD)</button>
-            </div>
-
-            <!-- TABLA DE TICKETS -->
-            <div id="tabTickets">
-                <div class="table-toolbar">
-                <div class="date-filters">
-                    <?php $hoy = date('Y-m-d'); ?>
-                    <label>Desde: <input type="date" id="min_date" value=""></label>
-                    <label>Hasta: <input type="date" id="max_date" value=""></label>
-                    <button id="clear_dates" class="btn-clear">Limpiar Filtro</button>
-                </div>
-                <div class="search-box-wrapper">
-                    <input type="search" id="dt-custom-search"
-                        placeholder="Buscar por usuario, IP, dispositivo o Ticket...">
-                    <button id="btn-custom-search" class="btn-search">Buscar Registros</button>
+            <div class="f-user-menu">
+                <button type="button" class="f-user-menu__btn" aria-haspopup="true" aria-expanded="false">
+                    <span class="f-avatar" aria-hidden="true"><?php echo e(mb_strtoupper(mb_substr($nombre_usuario, 0, 1, 'UTF-8'), 'UTF-8')); ?></span>
+                    <span class="f-user-menu__name">
+                        <small>Jefe</small>
+                        <strong><?php echo e($nombre_usuario); ?></strong>
+                    </span>
+                    <i class="fas fa-chevron-down" aria-hidden="true" style="font-size:.65rem;opacity:.75"></i>
+                </button>
+                <div class="f-user-menu__panel" role="menu">
+                    <a href="views/home_especialista.php" role="menuitem"><i class="fas fa-house" aria-hidden="true"></i> Panel principal</a>
+                    <a href="views/dashboard.php" role="menuitem"><i class="fas fa-chart-line" aria-hidden="true"></i> Estadísticas</a>
+                    <a href="views/control_personal.php" role="menuitem"><i class="fas fa-users-gear" aria-hidden="true"></i> Control de personal</a>
+                    <a href="manual.php" role="menuitem"><i class="fas fa-book-open" aria-hidden="true"></i> Manual de usuario</a>
+                    <a href="mi_cuenta.php" role="menuitem"><i class="fas fa-user-shield" aria-hidden="true"></i> Mi cuenta</a>
+                    <a href="logout.php" class="is-danger" role="menuitem"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Cerrar sesión</a>
                 </div>
             </div>
 
-            <div style="overflow-x: auto; width: 100%;">
-                <table id="tablaAuditoria">
+            <a href="views/home_especialista.php" class="f-btn f-btn--ghost f-btn--sm">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver
+            </a>
+        </div>
+    </header>
+
+    <main id="contenido" class="f-main f-main--wide">
+        <div class="f-page-head">
+            <div>
+                <span class="f-eyebrow">Seguridad del sistema</span>
+                <h1 class="f-page-title">Auditoría <span>forense</span></h1>
+                <p class="f-page-subtitle">Consulta la trazabilidad de cada cambio de estado, los accesos y las operaciones realizadas sobre la base de datos.</p>
+            </div>
+            <span class="f-badge f-badge--neutral"><i class="fas fa-lock" aria-hidden="true"></i> Acceso exclusivo Jefatura</span>
+        </div>
+
+        <div class="f-stats">
+            <div class="f-stat f-stat--blue">
+                <div>
+                    <p class="f-stat__label">Movimientos de tickets</p>
+                    <p class="f-stat__value" data-countup="<?php echo $totalTicketsAudit; ?>"><?php echo $totalTicketsAudit; ?></p>
+                    <p class="f-stat__hint">Cambios de estado registrados</p>
+                </div>
+                <span class="f-stat__icon"><i class="fas fa-ticket" aria-hidden="true"></i></span>
+            </div>
+            <div class="f-stat">
+                <div>
+                    <p class="f-stat__label">Eventos globales</p>
+                    <p class="f-stat__value" data-countup="<?php echo $totalGeneralAudit; ?>"><?php echo $totalGeneralAudit; ?></p>
+                    <p class="f-stat__hint">Accesos y operaciones de BD</p>
+                </div>
+                <span class="f-stat__icon"><i class="fas fa-database" aria-hidden="true"></i></span>
+            </div>
+        </div>
+
+        <div class="f-chipbar f-mb-4" role="tablist" aria-label="Secciones de auditoría">
+            <button id="btnTabTickets" class="f-chip btn-tab active-tab" type="button">
+                <i class="fas fa-ticket" aria-hidden="true"></i> Historial de tickets
+            </button>
+            <button id="btnTabGeneral" class="f-chip btn-tab" type="button">
+                <i class="fas fa-user-shield" aria-hidden="true"></i> Auditoría global
+            </button>
+        </div>
+
+        <!-- TABLA DE TICKETS -->
+        <div id="tabTickets">
+            <div class="f-toolbar">
+                <div class="f-toolbar__group">
+                    <label class="f-toolbar__label" for="min_date"><i class="fas fa-calendar" aria-hidden="true"></i> Desde</label>
+                    <input type="date" id="min_date" value="">
+                    <label class="f-toolbar__label" for="max_date"><i class="fas fa-calendar-check" aria-hidden="true"></i> Hasta</label>
+                    <input type="date" id="max_date" value="">
+                    <button id="clear_dates" class="f-btn f-btn--light f-btn--sm" type="button">
+                        <i class="fas fa-eraser" aria-hidden="true"></i> Limpiar filtro
+                    </button>
+                </div>
+                <div class="f-toolbar__group">
+                    <div class="f-search">
+                        <i class="fas fa-search" aria-hidden="true"></i>
+                        <input type="search" id="dt-custom-search" class="f-input" placeholder="Buscar por usuario, IP, dispositivo o ticket..." data-global-search>
+                    </div>
+                    <button id="btn-custom-search" class="f-btn f-btn--primary f-btn--sm" type="button">
+                        <i class="fas fa-filter" aria-hidden="true"></i> Buscar
+                    </button>
+                </div>
+            </div>
+
+            <div class="f-table-wrap">
+                <table id="tablaAuditoria" class="f-table">
                     <thead>
                         <tr>
-                            <th style="width: 140px;">FECHA Y HORA</th>
-                            <th>ACCIÓN REALIZADA</th>
-                            <th>USUARIO (AUTOR)</th>
-                            <th>METADATOS DE RED</th>
-                            <th>TICKET ASOCIADO</th>
+                            <th style="width: 150px;">Fecha y hora</th>
+                            <th>Acción realizada</th>
+                            <th>Usuario (autor)</th>
+                            <th>Metadatos de red</th>
+                            <th>Ticket asociado</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        <?php foreach ($logs as $log): ?>
-                            <?php
-                            $clase_ant = 'abierto';
-                            if ($log['estatus_anterior'] === 'CERRADO')
-                                $clase_ant = 'cerrado';
-                            elseif ($log['estatus_anterior'] === 'EN PROCESO')
-                                $clase_ant = 'proceso';
-
-                            $clase_nue = 'abierto';
-                            if ($log['estatus_nuevo'] === 'CERRADO')
-                                $clase_nue = 'cerrado';
-                            elseif ($log['estatus_nuevo'] === 'EN PROCESO')
-                                $clase_nue = 'proceso';
-                            ?>
-                            <tr class="clickable-row" 
-                                data-ticket="<?php echo htmlspecialchars($log['id_solicitud']); ?>"
-                                data-detalle="<?php echo htmlspecialchars($log['detalle_ticket'] ?? 'Sin detalle'); ?>"
-                                data-fecha="<?php echo date('d/m/Y - h:i A', strtotime($log['fecha_movimiento'])); ?>"
-                                data-autor="<?php echo htmlspecialchars($log['usuario_que_cambio'] ?? 'Desconocido'); ?>"
-                                data-ip="<?php echo htmlspecialchars($log['direccion_ip'] ?? '127.0.0.1'); ?>"
-                                data-accion="<?php echo htmlspecialchars($log['estatus_anterior']) . ' ➔ ' . htmlspecialchars($log['estatus_nuevo']); ?>">
-                                <td data-fecha="<?php echo date('Y-m-d', strtotime($log['fecha_movimiento'])); ?>" style="color: #455a64; font-weight: bold;">
-                                    <?php echo date('d/m/Y - h:i A', strtotime($log['fecha_movimiento'])); ?></td>
-                                <td>
-                                    Cambio de estado:<br>
-                                    <span
-                                        class="status-pill <?php echo $clase_ant; ?>"><?php echo htmlspecialchars($log['estatus_anterior'] ?? 'N/A'); ?></span>
-                                    ➔
-                                    <span
-                                        class="status-pill <?php echo $clase_nue; ?>"><?php echo htmlspecialchars($log['estatus_nuevo'] ?? 'N/A'); ?></span>
-                                </td>
-                                <td>
-                                    <strong><?php echo htmlspecialchars($log['usuario_que_cambio'] ?? 'Desconocido'); ?></strong>
-                                    <span class="info-secundaria">Cédula:
-                                        <?php echo htmlspecialchars($log['cedula_usuario'] ?? 'N/A'); ?></span>
-                                    <span class="info-secundaria">Rol:
-                                        <?php echo htmlspecialchars($log['rol_usuario'] ?? 'N/A'); ?></span>
-                                </td>
-                                <td>
-                                    <span class="ip-address">IP:
-                                        <?php echo htmlspecialchars($log['direccion_ip'] ?? '127.0.0.1'); ?></span>
-                                    <span class="info-secundaria"
-                                        style="max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
-                                        title="<?php echo htmlspecialchars($log['user_agent']); ?>">
-                                        <?php echo htmlspecialchars($log['user_agent'] ?? 'Dispositivo Desconocido'); ?>
-                                    </span>
-                                </td>
-                                <td>
-                                    <strong>Ticket #<?php echo htmlspecialchars($log['id_solicitud']); ?></strong>
-                                    <span
-                                        class="info-secundaria"><?php echo htmlspecialchars($log['detalle_ticket'] ?? 'Sin detalle'); ?></span>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
+                    <tbody></tbody>
                 </table>
             </div>
             </div> <!-- End Tab Tickets -->
 
             <!-- TABLA GENERAL -->
             <div id="tabGeneral" style="display:none;">
-                <div class="table-toolbar" style="margin-bottom:20px;">
-                    <div class="date-filters">
-                        <label>Desde: <input type="date" id="min_date_gen" value=""></label>
-                        <label>Hasta: <input type="date" id="max_date_gen" value=""></label>
-                        <button id="clear_dates_gen" class="btn-clear">Limpiar Filtro</button>
+                <div class="f-toolbar">
+                    <div class="f-toolbar__group">
+                        <label class="f-toolbar__label" for="min_date_gen"><i class="fas fa-calendar" aria-hidden="true"></i> Desde</label>
+                        <input type="date" id="min_date_gen" value="">
+                        <label class="f-toolbar__label" for="max_date_gen"><i class="fas fa-calendar-check" aria-hidden="true"></i> Hasta</label>
+                        <input type="date" id="max_date_gen" value="">
+                        <button id="clear_dates_gen" class="f-btn f-btn--light f-btn--sm" type="button">
+                            <i class="fas fa-eraser" aria-hidden="true"></i> Limpiar filtro
+                        </button>
                     </div>
-                    <div class="search-box-wrapper">
-                        <input type="search" id="dt-gen-search" placeholder="Buscar movimientos globales, IPs, usuarios...">
-                        <button id="btn-gen-search" class="btn-search">Buscar Registros</button>
+                    <div class="f-toolbar__group">
+                        <div class="f-search">
+                            <i class="fas fa-search" aria-hidden="true"></i>
+                            <input type="search" id="dt-gen-search" class="f-input" placeholder="Buscar movimientos globales, IPs, usuarios..." data-global-search>
+                        </div>
+                        <button id="btn-gen-search" class="f-btn f-btn--primary f-btn--sm" type="button">
+                            <i class="fas fa-filter" aria-hidden="true"></i> Buscar registros
+                        </button>
                     </div>
                 </div>
-                <div style="overflow-x: auto; width: 100%;">
-                    <table id="tablaGeneral">
+                <div class="f-table-wrap">
+                    <table id="tablaGeneral" class="f-table">
                         <thead>
                             <tr>
-                                <th style="width: 150px;">FECHA Y HORA</th>
-                                <th>TIPO DE MOVIMIENTO</th>
-                                <th>DESCRIPCIÓN</th>
-                                <th>USUARIO</th>
-                                <th>IP / ORIGEN</th>
+                                <th style="width: 150px;">Fecha y hora</th>
+                                <th>Tipo de movimiento</th>
+                                <th>Descripción</th>
+                                <th>Usuario</th>
+                                <th>IP / Origen</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            <?php foreach ($logs_gen as $g): ?>
-                                <tr class="clickable-row-gen" style="cursor:pointer;"
-                                    data-fecha="<?php echo date('d/m/Y - h:i A', strtotime($g['fecha'])); ?>"
-                                    data-tipo="<?php echo htmlspecialchars($g['tipo_movimiento']); ?>"
-                                    data-desc="<?php echo htmlspecialchars($g['descripcion']); ?>"
-                                    data-usuario="<?php echo htmlspecialchars($g['usuario']); ?>"
-                                    data-ip="<?php echo htmlspecialchars($g['direccion_ip']); ?>">
-                                    <td data-fecha="<?php echo date('Y-m-d', strtotime($g['fecha'])); ?>" style="color: #455a64; font-weight: bold; transition: background 0.2s;"><?php echo date('d/m/Y - h:i A', strtotime($g['fecha'])); ?></td>
-                                    <td>
-                                        <span class="status-pill" style="background:#e3f2fd; color:#0288d1; border-color:#0288d1;">
-                                            <?php echo htmlspecialchars($g['tipo_movimiento']); ?>
-                                        </span>
-                                    </td>
-                                    <td style="color:#444;"><?php echo htmlspecialchars($g['descripcion']); ?></td>
-                                    <td><strong><?php echo htmlspecialchars($g['usuario']); ?></strong></td>
-                                    <td><span class="ip-address"><?php echo htmlspecialchars($g['direccion_ip']); ?></span></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
+                        <tbody></tbody>
                     </table>
                 </div>
             </div> <!-- End Tab General -->
-
-        </div>
-    </div>
+    </main>
 
     <!-- Modal para Auditoría Global -->
-    <div id="globalModal" class="modal-backdrop" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); align-items:center; justify-content:center; z-index:9999;">
-        <div class="modal-box" style="background:#fff; width:90%; max-width:600px; border-radius:15px; padding:25px; position:relative; box-shadow:0 10px 30px rgba(0,0,0,0.2);">
-            <span class="modal-close" id="closeGlobalModal" style="position:absolute; top:15px; right:20px; font-size:1.5rem; cursor:pointer; color:#888;">&times;</span>
-            <div class="modal-header" style="border-bottom:2px solid #2e7d32; padding-bottom:10px; margin-bottom:20px;">
-                <h2 style="margin:0; font-size:1.4rem; color:#2e7d32;"><i class="fas fa-info-circle me-2"></i> Detalle de Movimiento Global</h2>
+    <div id="globalModal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close" id="closeGlobalModal">&times;</span>
+            <div class="modal-header">
+                <i class="fas fa-circle-info" aria-hidden="true"></i> Detalle de movimiento global
             </div>
             <div class="modal-body">
-                <div class="info-highlight" style="background-color: #e3f2fd; border-left: 5px solid #0288d1; padding:15px; border-radius:8px; margin-bottom:20px;">
-                    <p style="margin:5px 0;"><strong>Tipo de Movimiento:</strong> <span id="modGenTipo" class="status-pill" style="background:#0288d1; color:white; padding:4px 10px; border-radius:10px; font-size:0.8rem;"></span></p>
-                    <p style="margin:5px 0;"><strong>Fecha y Hora:</strong> <span id="modGenFecha"></span></p>
-                    <p style="margin:5px 0;"><strong>Usuario Responsable:</strong> <span id="modGenUsuario"></span></p>
+                <div class="info-highlight" style="background-color: #eaf4ff; border-left: 5px solid #0288d1; padding:15px; border-radius:12px; margin-bottom:20px;">
+                    <p style="margin:5px 0;"><strong>Tipo de movimiento:</strong> <span id="modGenTipo" class="status-pill" style="background:#0288d1; color:white; border-color:#0288d1; padding:4px 10px;"></span></p>
+                    <p style="margin:5px 0;"><strong>Fecha y hora:</strong> <span id="modGenFecha"></span></p>
+                    <p style="margin:5px 0;"><strong>Usuario responsable:</strong> <span id="modGenUsuario"></span></p>
                     <p style="margin:5px 0;"><strong>Dirección IP:</strong> <span id="modGenIp"></span></p>
                 </div>
-                
-                <h4 style="color:#455a64; font-size:1.1rem; margin-bottom:10px;">Descripción Detallada</h4>
-                <div style="background: #f9f9f9; padding: 15px; border-radius: 8px; border: 1px solid #ddd;">
-                    <p id="modGenDesc" style="margin: 0; color: #444; word-break: break-word; line-height:1.5;"></p>
+
+                <h4 style="color:var(--f-green-800); font-size:1.05rem; margin-bottom:10px;">Descripción detallada</h4>
+                <div style="background: #f6f9f7; padding: 15px; border-radius: 12px; border: 1px solid var(--f-line);">
+                    <p id="modGenDesc" style="margin: 0; color: var(--f-ink); word-break: break-word; line-height:1.5;"></p>
                 </div>
             </div>
         </div>
@@ -664,87 +765,66 @@ $logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
         </div>
     </div>
 
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script type="text/javascript" charset="utf8" src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.js"></script>
+    <footer class="f-footer">
+        <strong>FONDAS</strong> · Fondo para el Desarrollo Agrario Socialista (Venezuela)<br>
+        Desarrollado por el Departamento de Tecnología e Información © 2026
+    </footer>
+</div> <!-- /f-shell -->
+
+    <script src="assets/vendor/jquery/jquery-3.6.0.min.js"></script>
+    <script type="text/javascript" charset="utf8" src="assets/vendor/datatables/jquery.dataTables.min.js"></script>
     <script>
-        // Exportar los logs a JS para el historial del modal
-        var allLogs = <?php echo json_encode($logs); ?>;
-
-        // Función personalizada de DataTables para filtrar por fechas usando el data-fecha del <td>
-        $.fn.dataTable.ext.search.push(
-            function (settings, data, dataIndex) {
-                if (settings.nTable.id !== 'tablaAuditoria') return true;
-
-                var minStr = $('#min_date').val();
-                var maxStr = $('#max_date').val();
-                var searchStr = $('#dt-custom-search').val();
-
-                var tr = settings.aoData[dataIndex].nTr;
-                var dateStr = $(tr).find('td:first').data('fecha'); // obtenemos YYYY-MM-DD
-
-                if (!dateStr) return true;
-
-                var targetDate = new Date(dateStr + 'T00:00:00Z');
-
-                // Quitamos el filtro por defecto del día de hoy para que se vean todos los registros
-                if (!minStr && !maxStr && !searchStr) {
-                    return true;
-                }
-                if (minStr) {
-                    var minDate = new Date(minStr + 'T00:00:00Z');
-                    if (targetDate < minDate) return false;
-                }
-                if (maxStr) {
-                    var maxDate = new Date(maxStr + 'T23:59:59Z');
-                    if (targetDate > maxDate) return false;
-                }
-                return true;
-            }
-        );
-
-        // Date range filter for General Table
-        $.fn.dataTable.ext.search.push(
-            function (settings, data, dataIndex) {
-                if (settings.nTable.id !== 'tablaGeneral') {
-                    return true;
-                }
-                var minStr = $('#min_date_gen').val();
-                var maxStr = $('#max_date_gen').val();
-                var searchStr = $('#dt-gen-search').val();
-
-                var tr = settings.aoData[dataIndex].nTr;
-                var dateStr = $(tr).find('td:first').data('fecha');
-
-                if (!dateStr) return true;
-                var targetDate = new Date(dateStr + 'T00:00:00Z');
-
-                // Quitamos el filtro por defecto del día de hoy para que se vean todos los registros
-                if (!minStr && !maxStr && !searchStr) {
-                    return true;
-                }
-                if (minStr) {
-                    var minDate = new Date(minStr + 'T00:00:00Z');
-                    if (targetDate < minDate) return false;
-                }
-                if (maxStr) {
-                    var maxDate = new Date(maxStr + 'T23:59:59Z');
-                    if (targetDate > maxDate) return false;
-                }
-                return true;
-            }
-        );
-
-        $(document).ready(function () {
-            var table = $('#tablaAuditoria').DataTable({
+        // Las tablas se alimentan desde ajax/auditoria_datatable.php.
+        function createServerTable(selector, tabla, columns, createdRow) {
+            return $(selector).DataTable({
                 "dom": 't<"bottom-controls"ip>',
                 "language": {
+                    "sProcessing": "Cargando registros...",
                     "sInfo": "Mostrando del _START_ al _END_ de _TOTAL_ registros",
                     "sInfoEmpty": "Mostrando 0 registros",
                     "sZeroRecords": "No hay movimientos registrados",
+                    "sInfoFiltered": "(filtrado de _MAX_ registros en total)",
                     "oPaginate": { "sNext": "Siguiente", "sPrevious": "Anterior" }
                 },
                 "pageLength": 15,
-                "ordering": false
+                "lengthChange": false,
+                "ordering": false,
+                "processing": true,
+                "serverSide": true,
+                "searchDelay": 350,
+                "ajax": {
+                    "url": "ajax/auditoria_datatable.php",
+                    "type": "GET",
+                    "data": function (d) {
+                        d.tabla = tabla;
+                        if (tabla === 'general') {
+                            d.desde = $('#min_date_gen').val();
+                            d.hasta = $('#max_date_gen').val();
+                        } else {
+                            d.desde = $('#min_date').val();
+                            d.hasta = $('#max_date').val();
+                        }
+                    }
+                },
+                "columns": columns,
+                "createdRow": createdRow
+            });
+        }
+
+        $(document).ready(function () {
+            var table = createServerTable('#tablaAuditoria', 'tickets', [
+                { data: 'cells.0' },
+                { data: 'cells.1' },
+                { data: 'cells.2' },
+                { data: 'cells.3' },
+                { data: 'cells.4' }
+            ], function (tr, data) {
+                tr.classList.add('clickable-row');
+                tr.setAttribute('data-ticket', data.ticket);
+                tr.setAttribute('data-detalle', data.detalle);
+                tr.setAttribute('data-fecha', data.fecha);
+                tr.setAttribute('data-autor', data.autor);
+                tr.setAttribute('data-ip', data.ip);
             });
 
             $('#dt-custom-search').on('input', function () {
@@ -760,18 +840,15 @@ $logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
             });
 
             $('#min_date, #max_date').on('change', function () {
-                table.draw();
+                table.ajax.reload();
             });
 
             $('#clear_dates').on('click', function () {
                 $('#min_date').val('');
                 $('#max_date').val('');
                 $('#dt-custom-search').val('');
-                table.search('').draw();
+                table.search('').ajax.reload();
             });
-            
-            // Draw table on init to apply default today filter
-            table.draw();
 
             // Lógica del Modal
             $('#tablaAuditoria tbody').on('click', '.clickable-row', function() {
@@ -791,48 +868,17 @@ $logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
                 $('#modalIp').text(ip);
                 $('#modalAccion').html(accion);
 
-                // Filtrar el historial completo de este ticket
-                var ticketLogs = allLogs.filter(function(log) {
-                    return log.id_solicitud == ticket;
-                });
+                // Historial del ticket cargado bajo demanda (sin incrustar todo en la página).
+                $('#modalHistoryContainer').html('<p style="padding:15px; text-align:center; color:#777;">Cargando historial…</p>');
 
-                // Construir la tabla de historial
-                var historyHtml = '<table style="width:100%; border-collapse: collapse; font-size: 0.9em; text-align: left;">';
-                historyHtml += '<thead style="background:#e8f5e9; border-bottom: 2px solid #2e7d32;">' +
-                               '<tr>' +
-                               '<th style="padding:10px;">Fecha y Hora</th>' +
-                               '<th style="padding:10px;">Transición de Estado</th>' +
-                               '<th style="padding:10px;">Usuario Responsable</th>' +
-                               '<th style="padding:10px;">Dispositivo / IP</th>' +
-                               '</tr></thead><tbody>';
-                               
-                ticketLogs.forEach(function(log) {
-                    // Formatear estado para que se vea como en la tabla principal
-                    var clase_ant = 'cerrado';
-                    if (log.estatus_anterior === 'ABIERTO') clase_ant = 'abierto';
-                    else if (log.estatus_anterior === 'EN PROCESO') clase_ant = 'proceso';
-                    
-                    var clase_nue = 'cerrado';
-                    if (log.estatus_nuevo === 'ABIERTO') clase_nue = 'abierto';
-                    else if (log.estatus_nuevo === 'EN PROCESO') clase_nue = 'proceso';
-
-                    var badgeAnt = '<span class="status-pill ' + clase_ant + '">' + log.estatus_anterior + '</span>';
-                    var badgeNue = '<span class="status-pill ' + clase_nue + '">' + log.estatus_nuevo + '</span>';
-
-                    historyHtml += '<tr style="border-bottom: 1px solid #ddd;">' +
-                                   '<td style="padding:10px; font-weight:bold; color:#455a64;">' + log.fecha_movimiento + '</td>' +
-                                   '<td style="padding:10px;">' + badgeAnt + ' ➔ ' + badgeNue + '</td>' +
-                                   '<td style="padding:10px;"><strong>' + (log.usuario_que_cambio || 'Desconocido') + '</strong><br><small style="color:#777;">Rol: ' + (log.rol_usuario || 'N/A') + '</small></td>' +
-                                   '<td style="padding:10px;"><span class="ip-address">IP: ' + (log.direccion_ip || '127.0.0.1') + '</span></td>' +
-                                   '</tr>';
-                });
-                historyHtml += '</tbody></table>';
-
-                if(ticketLogs.length === 0) {
-                    historyHtml = '<p style="padding:15px; text-align:center; color:#777;">No hay historial disponible para este ticket.</p>';
-                }
-
-                $('#modalHistoryContainer').html(historyHtml);
+                fetch('ajax/ticket_history.php?id=' + encodeURIComponent(ticket), { headers: { 'Accept': 'application/json' } })
+                    .then(function (resp) { return resp.json(); })
+                    .then(function (data) {
+                        $('#modalHistoryContainer').html(data.html || '<p style="padding:15px; text-align:center; color:#777;">No hay historial disponible para este ticket.</p>');
+                    })
+                    .catch(function () {
+                        $('#modalHistoryContainer').html('<p style="padding:15px; text-align:center; color:#b71c1c;">No se pudo cargar el historial.</p>');
+                    });
 
                 $('#ticketModal').css('display', 'flex');
             });
@@ -860,20 +906,24 @@ $logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
                 $(this).addClass('active-tab');
                 $('#tabTickets').hide();
                 $('#tabGeneral').fadeIn();
-                tableGen.columns.adjust().draw(); // Re-ajustar datatables al mostrar
+                tableGen.columns.adjust(); // Reajustar anchos al mostrar
             });
 
             // Inicializar DataTable para Auditoría General
-            var tableGen = $('#tablaGeneral').DataTable({
-                "dom": 't<"bottom-controls"ip>',
-                "language": {
-                    "sInfo": "Mostrando del _START_ al _END_ de _TOTAL_ registros",
-                    "sInfoEmpty": "Mostrando 0 registros",
-                    "sZeroRecords": "No hay movimientos registrados",
-                    "oPaginate": { "sNext": "Siguiente", "sPrevious": "Anterior" }
-                },
-                "pageLength": 15,
-                "ordering": false
+            var tableGen = createServerTable('#tablaGeneral', 'general', [
+                { data: 'cells.0' },
+                { data: 'cells.1' },
+                { data: 'cells.2' },
+                { data: 'cells.3' },
+                { data: 'cells.4' }
+            ], function (tr, data) {
+                tr.classList.add('clickable-row-gen');
+                tr.style.cursor = 'pointer';
+                tr.setAttribute('data-fecha', data.fecha);
+                tr.setAttribute('data-tipo', data.tipo);
+                tr.setAttribute('data-desc', data.desc);
+                tr.setAttribute('data-usuario', data.usuario);
+                tr.setAttribute('data-ip', data.ip);
             });
 
             $('#dt-gen-search').on('input', function () {
@@ -889,18 +939,15 @@ $logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
             });
 
             $('#min_date_gen, #max_date_gen').on('change', function () {
-                tableGen.draw();
+                tableGen.ajax.reload();
             });
 
             $('#clear_dates_gen').on('click', function () {
                 $('#min_date_gen').val('');
                 $('#max_date_gen').val('');
                 $('#dt-gen-search').val('');
-                tableGen.search('').draw();
+                tableGen.search('').ajax.reload();
             });
-
-            // Draw table on init to apply default today filter
-            tableGen.draw();
 
             // Lógica Modal Global
             $('#tablaGeneral tbody').on('click', '.clickable-row-gen', function() {
@@ -923,6 +970,7 @@ $logs_gen = $stmt_gen->fetchAll(PDO::FETCH_ASSOC);
             });
         });
     </script>
+    <script src="assets/theme/fondas-ui.js"></script>
 </body>
 
 </html>

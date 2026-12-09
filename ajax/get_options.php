@@ -87,7 +87,7 @@ function getItemsFromDatabase(PDO $db, string $table, string $column, array $ite
     return $results;
 }
 
-// Si el área seleccionada es SIGA, ambas listas usan las mismas opciones.
+// Si el area seleccionada es SIGA, ambas listas usan las mismas opciones.
 if ($area === 'SIGA') {
     $sigaOptions = [
         'Seguridad',
@@ -104,7 +104,7 @@ if ($area === 'SIGA') {
     ]);
 }
 
-// Soporte / Soporte Técnico.
+// Soporte / Soporte Tecnico.
 if ($area === 'Soporte' || $area === 'Soporte Técnico') {
     $supportTypes = [
         'CPU',

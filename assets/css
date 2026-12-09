@@ -1,9 +1,8 @@
 <style>
-    /* ... (mantén el resto igual) ... */
 
     .icon-container {
         display: flex;
-        gap: 40px; /* Más espacio entre iconos para que luzcan */
+        gap: 40px; /* Mas espacio entre iconos para que luzcan */
         justify-content: center;
         flex-wrap: wrap;
         margin-top: 20px;
@@ -11,10 +10,10 @@
 
     .opcion-modulo {
         text-align: center;
-        width: 220px; /* Cuadro un poco más ancho */
+        width: 220px; /* Cuadro un poco mas ancho */
         padding: 20px;
-        background: transparent; /* Quitamos el fondo blanco para que parezca el ejemplo */
-        border: none; /* Sin bordes para un estilo más limpio */
+        background: transparent; 
+        border: none; 
         transition: transform 0.3s ease;
     }
 
@@ -23,7 +22,7 @@
     }
 
     .opcion-modulo img {
-        width: 160px; /* Tamaño grande como el de tu ejemplo */
+        width: 160px; 
         height: auto;
         filter: drop-shadow(0px 10px 15px rgba(0,0,0,0.2)); /* Sombra para dar profundidad 3D */
         margin-bottom: 15px;
@@ -36,7 +35,7 @@
         text-transform: uppercase;
         font-family: Arial, sans-serif;
     }
-    /* Indicador de estado (Círculo) */
+    /* Indicador de estado (Circulo) */
 .status-dot {
     height: 10px;
     width: 10px;
@@ -45,7 +44,7 @@
     margin-right: 5px;
 }
 
-/* Colores dinámicos según el estado */
+/* Colores dinamicos según el estado */
 .status-dot.activo { 
     background-color: #28a745; /* Verde */
 }

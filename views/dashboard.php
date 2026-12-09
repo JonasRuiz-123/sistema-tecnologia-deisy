@@ -145,166 +145,267 @@ foreach($res_esp as $row) {
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Dashboard de Gestión - FONDAS</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script type="text/javascript" charset="utf8" src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-    <script type="text/javascript" charset="utf8" src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
-    
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Estadísticas y reportes - FONDAS</title>
+    <link href="../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/theme/fondas-ui.css">
+    <link rel="stylesheet" href="../assets/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" type="text/css" href="../assets/vendor/datatables/dataTables.bootstrap5.min.css">
+    <script src="../assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+    <script src="../assets/vendor/chartjs/chart.umd.min.js"></script>
+    <script src="../assets/vendor/jspdf/jspdf.umd.min.js"></script>
+    <script src="../assets/vendor/html2canvas/html2canvas.min.js"></script>
+    <script src="../assets/vendor/jquery/jquery-3.6.0.min.js"></script>
+    <script type="text/javascript" charset="utf8" src="../assets/vendor/datatables/jquery.dataTables.min.js"></script>
+    <script type="text/javascript" charset="utf8" src="../assets/vendor/datatables/dataTables.bootstrap5.min.js"></script>
     <style>
-        :root { --verde-fondas: #1d5733; --verde-claro: #27ae60; --azul-fondas: #2980b9; --bg-principal: #f8fafc; }
-        body { background-color: var(--bg-principal); font-family: 'Inter', 'Segoe UI', sans-serif; }
-        
-        .header-moderno { background: #fff; padding: 15px 40px; border-radius: 0; margin: 0; width: 100%; max-width: 100%; }
-        .cintillo-verde { background: #2e7d32; color: white; padding: 15px 40px; font-weight: 600; border-radius: 0; margin-bottom: 30px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
-        
-        .card-stats { border: none; border-radius: 16px; color: white; padding: 25px; transition: transform 0.3s ease; box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
-        .card-stats:hover { transform: translateY(-8px); }
-        .bg-gradient-blue { background: linear-gradient(135deg, #3498db, #2980b9); }
-        .bg-gradient-green { background: linear-gradient(135deg, #2ecc71, #27ae60); }
-        .bg-gradient-orange { background: linear-gradient(135deg, #e67e22, #d35400); }
+        /* ---- Ajustes visuales propios del dashboard (sin lógica) ---- */
+        .f-dash-stat {
+            font-family: inherit;
+            text-align: left;
+            width: 100%;
+            cursor: pointer;
+        }
+        .f-dash-stat:focus-visible { outline: 3px solid rgba(31, 138, 84, .45); outline-offset: 2px; }
 
-        .chart-box { background: white; border-radius: 20px; padding: 30px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); border: 1px solid #edf2f7; height: 100%; }
-        .chart-toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 18px; }
+        .f-chart-canvas { position: relative; height: 380px; }
+        .f-chart-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .chart-type-btn { min-width: 42px; }
-        .chart-type-btn.active { background-color: var(--verde-fondas); color: white; border-color: var(--verde-fondas); }
-        .filtro-panel { background: #fff; padding: 20px; border-radius: 15px; border: 1px solid #e2e8f0; margin-bottom: 25px; }
-        
-        .status-pill { padding: 6px 14px; border-radius: 20px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; }
-        .cerrado { background: #dcfce7; color: #166534; }
-        .abierto { background: #fef9c3; color: #854d0e; }
-        
-        .btn-check:checked + .btn-outline-success { background-color: var(--verde-fondas); color: white; }
+        .chart-type-btn.active {
+            background-color: var(--f-green-700);
+            border-color: var(--f-green-700);
+            color: #fff;
+        }
+        .chart-type-btn.active:hover {
+            background-color: var(--f-green-800);
+            border-color: var(--f-green-800);
+            color: #fff;
+        }
+
+        .f-quick-range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+        .f-card .dataTables_wrapper { padding-bottom: 6px; }
+        .f-card .dataTables_wrapper .dataTables_length,
+        .f-card .dataTables_wrapper .dataTables_filter { margin-bottom: 12px; }
+
+        /* Modales de reporte */
+        .f-modal .modal-content { border-radius: 18px; overflow: hidden; }
+        .f-modal .modal-header { border: 0; }
+        .f-modal .modal-body { background: #fff; }
+        .f-modal .table thead th {
+            background: linear-gradient(180deg, #f8fcf9, #eef7f2);
+            color: var(--f-green-900);
+            font-size: .68rem;
+            font-weight: 800;
+            letter-spacing: .07em;
+            text-transform: uppercase;
+            border-bottom: 1px solid var(--f-line);
+            white-space: nowrap;
+        }
+        .f-modal .table tbody td { vertical-align: middle; }
+
+        @media (max-width: 720px) {
+            .f-chart-canvas { height: 300px; }
+        }
     </style>
 </head>
-<body>
+<body class="f-body">
+    <a class="f-skip-link" href="#contenido">Saltar al contenido</a>
 
-<div class="header-moderno text-center" style="padding:0; overflow:hidden;">
-    <img src="../img/logo3.png" style="width:100%; height:95px; object-fit:fill; display:block;" alt="FONDAS">
-</div>
-<div class="cintillo-verde shadow">
-    <span><i class="fas fa-chart-line me-2"></i>SISTEMA DE GESTIÓN DE INCIDENCIAS - PANEL DE CONTROL</span>
-    <div>
-        <span class="me-3 small">Bienvenido, <strong><?php echo htmlspecialchars($_SESSION['nombre']); ?></strong></span>
-        <a href="home_especialista.php" class="btn btn-sm btn-light rounded-pill px-3 fw-bold"><i class="fas fa-arrow-left me-1"></i> Volver</a>
+
+<div class="f-shell">
+    <div class="f-cintillo">
+        <img src="../img/logo3.png" alt="Banner FONDAS">
     </div>
-</div>
-<div class="container-fluid px-4">
 
-    <div class="filtro-panel shadow-sm">
-        <form method="GET" class="row g-3 align-items-end">
-            <div class="col-md-2">
-                <label class="fw-bold text-muted small">Desde:</label>
-                <input type="date" name="desde" value="<?php echo htmlspecialchars($fecha_desde); ?>" class="form-control bg-light border-0 shadow-sm">
-            </div>
-            <div class="col-md-2">
-                <label class="fw-bold text-muted small">Hasta:</label>
-                <input type="date" name="hasta" value="<?php echo htmlspecialchars($fecha_hasta); ?>" class="form-control bg-light border-0 shadow-sm">
-            </div>
-            <div class="col-md-3">
-                <label class="fw-bold text-muted small">Especialista:</label>
-                <select name="especialista" class="form-select bg-light border-0 shadow-sm">
-                    <option value="">Todos los especialistas</option>
-                    <?php foreach($especialistas_list as $esp_item): ?>
-                        <option value="<?php echo htmlspecialchars($esp_item['id']); ?>" <?php echo ($especialista_filtro == $esp_item['id']) ? 'selected' : ''; ?>>
-                            <?php echo htmlspecialchars($esp_item['especialista']); ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="fw-bold text-muted small">Estatus:</label>
-                <select name="estatus" class="form-select bg-light border-0 shadow-sm">
-                    <option value="">Todos los estatus</option>
-                    <option value="ABIERTO" <?php echo ($estatus_filtro == 'ABIERTO') ? 'selected' : ''; ?>>Abierto</option>
-                    <option value="EN PROCESO" <?php echo ($estatus_filtro == 'EN PROCESO') ? 'selected' : ''; ?>>En Proceso</option>
-                    <option value="URGENTE" <?php echo ($estatus_filtro == 'URGENTE') ? 'selected' : ''; ?>>Urgente</option>
-                    <option value="CERRADO" <?php echo ($estatus_filtro == 'CERRADO') ? 'selected' : ''; ?>>Cerrado</option>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <button type="submit" class="btn btn-success w-100 rounded-pill shadow-sm fw-bold">
-                    <i class="fas fa-search me-2"></i>Filtrar
+    <header class="f-topbar">
+        <div class="f-topbar__left">
+            <a href="home_especialista.php" class="f-brand">
+                <span class="f-brand__mark"><i class="fas fa-chart-line" aria-hidden="true"></i></span>
+                <span class="f-brand__text">
+                    <span class="f-brand__title">Estadísticas y reportes</span>
+                    <span class="f-brand__subtitle">Panel de control · Jefatura</span>
+                </span>
+            </a>
+        </div>
+
+        <div class="f-topbar__right">
+            <span class="f-topbar__chip">
+                <i class="fas fa-calendar-day" aria-hidden="true"></i>
+                <span data-clock></span>
+            </span>
+
+            <div class="f-user-menu">
+                <button type="button" class="f-user-menu__btn" aria-haspopup="true" aria-expanded="false">
+                    <span class="f-avatar" aria-hidden="true"><?php echo e(mb_strtoupper(mb_substr((string) ($_SESSION['nombre'] ?? 'U'), 0, 1, 'UTF-8'), 'UTF-8')); ?></span>
+                    <span class="f-user-menu__name">
+                        <small>Jefe</small>
+                        <strong><?php echo e((string) ($_SESSION['nombre'] ?? 'Usuario')); ?></strong>
+                    </span>
+                    <i class="fas fa-chevron-down" aria-hidden="true" style="font-size:.65rem;opacity:.75"></i>
                 </button>
+                <div class="f-user-menu__panel" role="menu">
+                    <a href="home_especialista.php" role="menuitem"><i class="fas fa-house" aria-hidden="true"></i> Panel principal</a>
+                    <a href="../ver_tickets.php" role="menuitem"><i class="fas fa-ticket" aria-hidden="true"></i> Gestión de tickets</a>
+                    <a href="control_personal.php" role="menuitem"><i class="fas fa-users-gear" aria-hidden="true"></i> Control de personal</a>
+                    <a href="../auditoria_sistema.php" role="menuitem"><i class="fas fa-shield-halved" aria-hidden="true"></i> Auditoría forense</a>
+                    <a href="../manual.php" role="menuitem"><i class="fas fa-book-open" aria-hidden="true"></i> Manual de usuario</a>
+                    <a href="../mi_cuenta.php" role="menuitem"><i class="fas fa-user-shield" aria-hidden="true"></i> Mi cuenta</a>
+                    <a href="../logout.php" class="is-danger" role="menuitem"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> Cerrar sesión</a>
+                </div>
             </div>
-        </form>
+
+            <a href="home_especialista.php" class="f-btn f-btn--ghost f-btn--sm">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver
+            </a>
+        </div>
+    </header>
+
+    <main id="contenido" class="f-main f-main--wide">
+
+        <div class="f-page-head">
+            <div>
+                <span class="f-eyebrow">Panel de control</span>
+                <h1 class="f-page-title">Estadísticas e <span>indicadores</span></h1>
+                <p class="f-page-subtitle">Analiza el flujo de incidencias, el rendimiento del equipo y descarga el informe de gestión del periodo seleccionado.</p>
+            </div>
+            <div class="f-toolbar__group">
+                <a href="dashboard.php" class="f-btn f-btn--light f-btn--sm">
+                    <i class="fas fa-rotate" aria-hidden="true"></i> Restablecer
+                </a>
+            </div>
+        </div>
+
+        <section class="f-card f-mb-4">
+            <div class="f-card__header">
+                <h2 class="f-card__title"><i class="fas fa-filter" aria-hidden="true"></i> Filtros del informe</h2>
+                <div class="f-quick-range" role="group" aria-label="Rangos rápidos de fecha">
+                    <button type="button" class="f-chip" data-range="hoy"><i class="fas fa-calendar-day" aria-hidden="true"></i> Hoy</button>
+                    <button type="button" class="f-chip" data-range="7dias"><i class="fas fa-calendar-week" aria-hidden="true"></i> Últimos 7 días</button>
+                    <button type="button" class="f-chip" data-range="mes"><i class="fas fa-calendar-alt" aria-hidden="true"></i> Este mes</button>
+                </div>
+            </div>
+            <div class="f-card__body">
+                <form method="GET" id="formFiltrosDashboard" class="row g-3 align-items-end">
+                    <div class="col-6 col-lg-2">
+                        <label class="f-label" for="filtroDesde">Desde</label>
+                        <input type="date" id="filtroDesde" name="desde" value="<?php echo htmlspecialchars($fecha_desde); ?>" class="f-input">
+                    </div>
+                    <div class="col-6 col-lg-2">
+                        <label class="f-label" for="filtroHasta">Hasta</label>
+                        <input type="date" id="filtroHasta" name="hasta" value="<?php echo htmlspecialchars($fecha_hasta); ?>" class="f-input">
+                    </div>
+                    <div class="col-12 col-lg-3">
+                        <label class="f-label" for="filtroEspecialista">Especialista</label>
+                        <select id="filtroEspecialista" name="especialista" class="f-select">
+                            <option value="">Todos los especialistas</option>
+                            <?php foreach($especialistas_list as $esp_item): ?>
+                                <option value="<?php echo htmlspecialchars($esp_item['id']); ?>" <?php echo ($especialista_filtro == $esp_item['id']) ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($esp_item['especialista']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-12 col-lg-2">
+                        <label class="f-label" for="filtroEstatus">Estatus</label>
+                        <select id="filtroEstatus" name="estatus" class="f-select">
+                            <option value="">Todos los estatus</option>
+                            <option value="ABIERTO" <?php echo ($estatus_filtro == 'ABIERTO') ? 'selected' : ''; ?>>Abierto</option>
+                            <option value="EN PROCESO" <?php echo ($estatus_filtro == 'EN PROCESO') ? 'selected' : ''; ?>>En Proceso</option>
+                            <option value="URGENTE" <?php echo ($estatus_filtro == 'URGENTE') ? 'selected' : ''; ?>>Urgente</option>
+                            <option value="CERRADO" <?php echo ($estatus_filtro == 'CERRADO') ? 'selected' : ''; ?>>Cerrado</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-lg-3">
+                        <button type="submit" class="f-btn f-btn--primary f-btn--block">
+                            <i class="fas fa-magnifying-glass" aria-hidden="true"></i> Filtrar
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+    <div class="f-stats">
+        <button type="button" class="f-stat f-stat--blue f-dash-stat" data-bs-toggle="modal" data-bs-target="#mTotal">
+            <div>
+                <p class="f-stat__label">Total incidencias</p>
+                <p class="f-stat__value" data-countup="<?php echo (int) ($res_mes['total_mes'] ?? 0); ?>"><?php echo (int) ($res_mes['total_mes'] ?? 0); ?></p>
+                <p class="f-stat__hint">Ver detalle del periodo</p>
+            </div>
+            <span class="f-stat__icon"><i class="fas fa-clipboard-list" aria-hidden="true"></i></span>
+        </button>
+
+        <button type="button" class="f-stat f-dash-stat" data-bs-toggle="modal" data-bs-target="#mCerrados">
+            <div>
+                <p class="f-stat__label">Casos resueltos</p>
+                <p class="f-stat__value" data-countup="<?php echo (int) ($res_mes['cerrados_mes'] ?? 0); ?>"><?php echo (int) ($res_mes['cerrados_mes'] ?? 0); ?></p>
+                <p class="f-stat__hint">Tickets cerrados</p>
+            </div>
+            <span class="f-stat__icon"><i class="fas fa-circle-check" aria-hidden="true"></i></span>
+        </button>
+
+        <button type="button" class="f-stat f-stat--gold f-dash-stat" data-bs-toggle="modal" data-bs-target="#mPendientes">
+            <div>
+                <p class="f-stat__label">Casos pendientes</p>
+                <p class="f-stat__value" data-countup="<?php echo (int) ($res_mes['pendientes_mes'] ?? 0); ?>"><?php echo (int) ($res_mes['pendientes_mes'] ?? 0); ?></p>
+                <p class="f-stat__hint">En espera de atención</p>
+            </div>
+            <span class="f-stat__icon"><i class="fas fa-clock" aria-hidden="true"></i></span>
+        </button>
     </div>
 
-    <div class="row g-4 mb-5">
-        <div class="col-md-4">
-            <div class="card-stats bg-gradient-blue" data-bs-toggle="modal" data-bs-target="#mTotal">
-                <div class="d-flex justify-content-between">
-                    <div><h6 class="text-uppercase opacity-75 small">Total Incidencias</h6><h2 class="fw-bold"><?php echo $res_mes['total_mes'] ?? 0; ?></h2></div>
-                    <i class="fas fa-clipboard-list fa-3x opacity-25"></i>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card-stats bg-gradient-green" data-bs-toggle="modal" data-bs-target="#mCerrados">
-                <div class="d-flex justify-content-between">
-                    <div><h6 class="text-uppercase opacity-75 small">Casos Resueltos</h6><h2 class="fw-bold"><?php echo $res_mes['cerrados_mes'] ?? 0; ?></h2></div>
-                    <i class="fas fa-check-circle fa-3x opacity-25"></i>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card-stats bg-gradient-orange" data-bs-toggle="modal" data-bs-target="#mPendientes">
-                <div class="d-flex justify-content-between">
-                    <div><h6 class="text-uppercase opacity-75 small">Casos Pendientes</h6><h2 class="fw-bold"><?php echo $res_mes['pendientes_mes'] ?? 0; ?></h2></div>
-                    <i class="fas fa-clock fa-3x opacity-25"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="row g-4 mb-5">
+    <div class="row g-4 f-mb-4">
         <div class="col-lg-7">
-            <div class="chart-box">
-                <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-3">
-                    <h6 class="fw-bold text-dark mb-0"><i class="fas fa-chart-area me-2 text-success"></i>FLUJO DE INCIDENCIAS (Periodo Seleccionado)</h6>
-                    <div class="chart-toolbar">
+            <section class="f-card" style="height:100%">
+                <div class="f-card__header">
+                    <h2 class="f-card__title"><i class="fas fa-chart-area" aria-hidden="true"></i> Flujo de incidencias</h2>
+                    <div class="f-chart-toolbar">
                         <button type="button" class="btn btn-outline-secondary btn-sm chart-type-btn" data-chart="line" title="Gráfico de línea"><i class="fas fa-chart-line"></i></button>
                         <button type="button" class="btn btn-outline-secondary btn-sm chart-type-btn active" data-chart="bar" title="Gráfico de columnas"><i class="fas fa-chart-column"></i></button>
                         <button type="button" class="btn btn-outline-secondary btn-sm chart-type-btn" data-chart="pie" title="Gráfico de pastel"><i class="fas fa-chart-pie"></i></button>
-                        <button type="button" id="btnDescargarPdf" class="btn btn-success btn-sm">Descargar Informe PDF</button>
+                        <button type="button" id="btnDescargarPdf" class="f-btn f-btn--primary f-btn--sm">
+                            <i class="fas fa-file-pdf" aria-hidden="true"></i> Informe PDF
+                        </button>
                     </div>
                 </div>
-                <div style="height: 380px;"><canvas id="chartFlujo"></canvas></div>
-            </div>
+                <div class="f-card__body">
+                    <div class="f-chart-canvas"><canvas id="chartFlujo"></canvas></div>
+                </div>
+            </section>
         </div>
         <div class="col-lg-5">
-            <div class="chart-box">
-                <h6 class="fw-bold text-dark mb-4"><i class="fas fa-user-tie me-2 text-primary"></i>RENDIMIENTO POR ESPECIALISTA</h6>
-                <div style="height: 380px;"><canvas id="chartEsp"></canvas></div>
-            </div>
+            <section class="f-card" style="height:100%">
+                <div class="f-card__header">
+                    <h2 class="f-card__title"><i class="fas fa-user-tie" aria-hidden="true"></i> Rendimiento por especialista</h2>
+                </div>
+                <div class="f-card__body">
+                    <div class="f-chart-canvas"><canvas id="chartEsp"></canvas></div>
+                </div>
+            </section>
         </div>
     </div>
 
-    <div class="row mb-5">
-        <div class="col-12">
-            <div class="chart-box">
-                <h6 class="fw-bold text-dark mb-4"><i class="fas fa-list me-2 text-warning"></i>HISTORIAL DE TICKETS FILTRADOS</h6>
-                <table id="tablaHistorial" class="table table-hover align-middle mb-0 w-100">
-                    <thead class="bg-light">
+    <section class="f-card f-mb-4">
+        <div class="f-card__header">
+            <h2 class="f-card__title"><i class="fas fa-list" aria-hidden="true"></i> Historial de tickets filtrados</h2>
+            <span class="f-badge f-badge--neutral"><i class="fas fa-database" aria-hidden="true"></i> <?php echo count($detalle_todos); ?> registros</span>
+        </div>
+        <div class="f-card__body">
+            <div class="f-table-wrap">
+                <table id="tablaHistorial" class="f-table w-100">
+                    <thead>
                         <tr>
-                            <th class="ps-4">ID</th>
+                            <th style="width:82px;">ID</th>
                             <th>Solicitante</th>
                             <th>Descripción</th>
                             <th>Técnico</th>
                             <th>Fecha</th>
-                            <th class="pe-4">Estado</th>
+                            <th>Estado</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php foreach($detalle_todos as $r): 
                             $estatus_texto = strtoupper(trim($r['estatus']));
-                            $badge_bg = 'bg-warning text-dark';
                             
                             $fecha_creacion = new DateTime($r['fechainicial']);
                             $ahora = new DateTime();
@@ -313,27 +414,32 @@ foreach($res_esp as $row) {
                             
                             if($estatus_texto == 'ABIERTO' && $horas_pasadas >= 1) {
                                 $estatus_texto = "URGENTE";
-                                $badge_bg = 'bg-danger text-white';
-                            } elseif($estatus_texto == 'CERRADO') {
-                                $badge_bg = 'bg-success text-white';
-                            } elseif($estatus_texto == 'EN PROCESO') {
-                                $badge_bg = 'bg-info text-white';
                             }
+                            $badge_class = $estatus_texto === 'URGENTE' ? 'f-badge--urgente'
+                                : ($estatus_texto === 'CERRADO' ? 'f-badge--cerrado'
+                                : ($estatus_texto === 'EN PROCESO' ? 'f-badge--proceso' : 'f-badge--abierto'));
                         ?>
                         <tr>
-                            <td class="ps-4">#<?php echo $r['id']; ?></td>
+                            <td>#<?php echo $r['id']; ?></td>
                             <td><span class="fw-bold text-dark"><?php echo htmlspecialchars($r['nombre_persona']); ?></span></td>
                             <td class="small text-muted"><?php echo htmlspecialchars(substr($r['descripcion'], 0, 80)) . '...'; ?></td>
                             <td><span class="badge bg-light text-dark border"><?php echo htmlspecialchars($r['tecnico_nombre'] ?? 'Sin asignar'); ?></span></td>
-                            <td class="small"><?php echo date('d/m/Y h:i A', strtotime($r['fechainicial'])); ?></td>
-                            <td class="pe-4"><span class="badge <?php echo $badge_bg; ?>"><?php echo $estatus_texto; ?></span></td>
+                            <td class="small f-nowrap"><?php echo date('d/m/Y h:i A', strtotime($r['fechainicial'])); ?></td>
+                            <td><span class="f-badge <?php echo $badge_class; ?>"><?php echo $estatus_texto; ?></span></td>
                         </tr>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
             </div>
         </div>
-    </div>
+    </section>
+
+    </main>
+
+    <footer class="f-footer">
+        <strong>FONDAS</strong> · Fondo para el Desarrollo Agrario Socialista (Venezuela)<br>
+        Desarrollado por el Departamento de Tecnología e Información © 2026
+    </footer>
 </div>
 
 <?php 
@@ -341,7 +447,7 @@ $modales = [ ['id' => 'mTotal', 'titulo' => 'Reporte Histórico Total', 'datos' 
              ['id' => 'mCerrados', 'titulo' => 'Reporte de Casos Finalizados', 'datos' => $detalle_cerrados, 'color' => 'success'],
              ['id' => 'mPendientes', 'titulo' => 'Reporte de Casos en Espera', 'datos' => $detalle_pendientes, 'color' => 'warning'] ];
 foreach($modales as $m): ?>
-<div class="modal fade" id="<?php echo $m['id']; ?>" tabindex="-1">
+<div class="modal fade f-modal" id="<?php echo $m['id']; ?>" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-<?php echo $m['color']; ?> text-white">
@@ -375,7 +481,7 @@ foreach($modales as $m): ?>
                             <td class="small text-muted"><?php echo htmlspecialchars(substr($r['descripcion'], 0, 50)) . '...'; ?></td>
                             <td><span class="badge bg-light text-dark border"><?php echo htmlspecialchars($r['tecnico_nombre'] ?? 'Sin asignar'); ?></span></td>
                             <td class="small"><?php echo date('d/m/Y', strtotime($r['fechainicial'])); ?></td>
-                            <td class="pe-4"><span class="status-pill <?php echo $st_class; ?>"><?php echo $est_mod; ?></span></td></tr>
+                            <td><span class="f-badge f-badge--<?php echo $st_class; ?>"><?php echo $est_mod; ?></span></td></tr>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
@@ -386,6 +492,45 @@ foreach($modales as $m): ?>
 <?php endforeach; ?>
 
 <script>
+/* Rangos rápidos de fecha: solo rellenan el formulario existente y lo envían. */
+document.addEventListener('DOMContentLoaded', function () {
+    var form = document.getElementById('formFiltrosDashboard');
+    if (!form) return;
+
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function fmt(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+
+    var desde = document.getElementById('filtroDesde');
+    var hasta = document.getElementById('filtroHasta');
+    var buttons = document.querySelectorAll('[data-range]');
+
+    Array.prototype.forEach.call(buttons, function (btn) {
+        btn.addEventListener('click', function () {
+            var today = new Date();
+            var start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            var range = btn.getAttribute('data-range');
+
+            if (range === '7dias') {
+                start.setDate(start.getDate() - 6);
+            } else if (range === 'mes') {
+                start = new Date(today.getFullYear(), today.getMonth(), 1);
+            }
+
+            if (desde) desde.value = fmt(start);
+            if (hasta) hasta.value = fmt(today);
+
+            Array.prototype.forEach.call(buttons, function (b) { b.classList.remove('is-active'); });
+            btn.classList.add('is-active');
+
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit();
+            } else {
+                form.submit();
+            }
+        });
+    });
+});
+
 $(document).ready(function() {
     $('#tablaHistorial').DataTable({
         "language": {
@@ -928,5 +1073,6 @@ new Chart(document.getElementById('chartEsp'), {
     }
 });
 </script>
+<script src="../assets/theme/fondas-ui.js"></script>
 </body>
 </html>

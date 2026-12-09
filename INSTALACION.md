@@ -59,12 +59,50 @@ Todas las cuentas usan la contraseña `Fondas2026*`.
 - Sesiones con cookies `HttpOnly`, `SameSite=Lax` y `Secure` cuando hay HTTPS.
 - CSRF en todos los formularios que modifican datos.
 - Bloqueo temporal de cuentas tras intentos fallidos de login.
+- Límite persistente por IP y cédula en login, recuperación y cambio de clave
+  (tabla `security_throttle`, migración `003_security_throttle.sql`).
+- Política central de contraseñas: mínimo 10 caracteres, mayúscula, minúscula,
+  número y rechazo de claves comunes. Se aplica en registro, recuperación,
+  alta/edición de personal y cambio desde **Mi cuenta**.
 - Recuperación de contraseña mediante token de un solo uso con vencimiento.
+  Especialistas validan con su **correo registrado**; solicitantes con su extensión.
 - Control de acceso por rol (`Jefe`, `Tecnico`, `Solicitante`).
 - Descarga de reposos médicos solo para el titular o el Jefe.
 - Validación de archivos por MIME real y tamaño máximo.
-- Registro de auditoría en las acciones sensibles.
-- Carpetas `config/`, `includes/`, `models/`, `scripts/`, `database/`, `logs/` y `uploads/` protegidas por `.htaccess`.
+- Registro de auditoría en las acciones sensibles y log de accesos denegados/CSRF.
+- Cabeceras `Content-Security-Policy` y `Permissions-Policy`.
+- Carpetas `config/`, `includes/`, `models/`, `scripts/`, `database/`, `logs/`,
+  `uploads/` y `backups/` protegidas por `.htaccess`.
+
+## Respaldos
+
+```bash
+php scripts/backup.php              # conserva los últimos 14 respaldos
+php scripts/backup.php --keep=30    # retención personalizada
+```
+
+Los archivos se guardan en `backups/` (denegado por HTTP) y usan `mysqldump`.
+Si `mysqldump` no está en el `PATH`, defina `FONDAS_MYSQLDUMP` con la ruta completa.
+La contraseña de la base se pasa por la variable de entorno `MYSQL_PWD`.
+
+## Cuentas de solicitantes
+
+El Jefe puede activar, desactivar, desbloquear y restablecer la contraseña de
+las cuentas de solicitantes desde **Control de personal → Cuentas de solicitantes**.
+Al restablecer se genera una clave temporal que debe entregarse personalmente;
+el sistema obliga a cambiarla al iniciar sesión (columna `forzar_cambio_clave`).
+
+## Detalle y colaboración en tickets
+
+Desde la lista de tickets el ID enlaza a `ticket_detalle.php`, donde el solicitante
+dueño y el personal pueden:
+
+- Ver el historial de estados (desde `auditoria_solicitudes`).
+- Comentar el caso (`solicitud_comentarios`).
+- Adjuntar y descargar archivos PDF, JPG, PNG o TXT (`solicitud_adjuntos`,
+  guardados en `uploads/adjuntos/` y servidos solo por `descargar_adjunto.php`).
+- Cambiar prioridad, reasignar técnico (Jefe) o cancelar el ticket.
+- Exportar la lista filtrada a CSV (`exportar_tickets.php`).
 
 ## Migración desde producción
 
@@ -75,6 +113,30 @@ canónica local. Antes de cargar datos reales:
 2. Comparar tablas y columnas contra el esquema canónico.
 3. Crear una migración nueva (`002_...sql`) con los ajustes necesarios.
 4. Probar la migración sobre una copia, nunca directamente en producción.
+
+## Recursos de interfaz (modo intranet)
+
+Todas las librerías del frontend están vendorizadas en `assets/vendor/`:
+jQuery, DataTables, Bootstrap, Bootstrap Icons, Chart.js, jsPDF, html2canvas,
+SweetAlert2 y Font Awesome (con sus webfonts). El sistema **no necesita Internet**
+para funcionar; solo el manual HTML referencia Google Fonts, con fuentes de
+respaldo si no hay conexión.
+
+## Logs
+
+`logs/app.log` registra errores, accesos denegados y CSRF inválidos. Se rota
+automáticamente al superar 5 MB (`app-YYYYmmdd-HHMMSS.log`). Limpieza manual:
+
+```bash
+php scripts/rotate_logs.php --keep-days=30
+```
+
+## Accesibilidad
+
+- Enlace “Saltar al contenido” en las páginas principales.
+- Foco visible por teclado y soporte de `prefers-reduced-motion`.
+- Etiquetas asociadas a los campos, alertas con `role="alert"` y regiones `aria-live`.
+- Tablas con desplazamiento horizontal en pantallas pequeñas.
 
 ## Archivos legados neutralizados
 

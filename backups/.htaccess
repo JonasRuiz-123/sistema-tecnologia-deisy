@@ -1,0 +1,2 @@
+# Respaldos de base de datos: nunca servir por HTTP.
+Require all denied

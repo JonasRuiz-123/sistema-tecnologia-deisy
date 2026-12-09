@@ -140,11 +140,11 @@ try {
     }
 
     if ($accion === 'crear' && !valid_password($password)) {
-        throw new RuntimeException('La contraseña debe tener al menos 8 caracteres.');
+        throw new RuntimeException(password_policy_error($password) ?? 'La contraseña no cumple la política de seguridad.');
     }
 
     if ($accion === 'editar' && $password !== '' && !valid_password($password)) {
-        throw new RuntimeException('La nueva contraseña debe tener al menos 8 caracteres.');
+        throw new RuntimeException(password_policy_error($password) ?? 'La nueva contraseña no cumple la política de seguridad.');
     }
 
     if ($password !== '' && $password !== $passwordConf) {
