@@ -143,3 +143,25 @@ php scripts/rotate_logs.php --keep-days=30
 Los antiguos accesos `dashboard.php`, `gestionar_tickets.php`, `asignar_ticket.php`
 y las herramientas de depuración en `views/` redirigen o responden 404. El flujo
 válido está en `ver_tickets.php`, `cerrar_ticket_detalle.php` y `views/dashboard.php`.
+
+## Sincronización con GitHub y Source Control (equipo)
+
+El proyecto incluye configuración compartida en `.vscode/settings.json` y
+`.agents/hooks.json` para trabajar desde **Source Control** (`Ctrl+Shift+G`)
+o mediante sincronización automática en segundo plano:
+
+1. **Acceso en GitHub**: el propietario del repositorio debe agregar a cada
+   colaborador en **GitHub → Settings → Collaborators** con permiso de escritura.
+2. **Clonar y sincronizar desde Source Control**:
+   - Clonar `https://github.com/JonasRuiz-123/sistema-tecnologia-deisy.git`
+     e iniciar sesión con su cuenta de GitHub cuando el IDE lo solicite.
+   - El repositorio ya trae activados `git.autofetch`, `git.enableSmartCommit`,
+     `git.postCommitCommand: "push"` y `git.rebaseWhenSync`, por lo que al
+     confirmar un cambio en **Source Control** se guarda y se envía a GitHub.
+3. **Sincronización automática en tiempo real (opcional, Windows)**:
+   - Ejecutar `scripts\git-sync\instalar_autosync.bat` (o
+     `powershell -ExecutionPolicy Bypass -File scripts\git-sync\control.ps1 -Action install-startup`)
+     para iniciar el monitor que guarda y sube cambios automáticamente a `main`
+     (incluida la estructura MySQL en `database/schema.sql`) y descarga cambios
+     remotos cada 60 segundos.
+   - Comandos de control: `control.ps1 -Action status | pause | resume | stop | sync-now`.

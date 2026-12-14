@@ -1,0 +1,11 @@
+{
+  "github-auto-sync": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"..\\scripts\\git-sync\\hook_stop_sync.ps1\"",
+        "timeout": 45
+      }
+    ]
+  }
+}

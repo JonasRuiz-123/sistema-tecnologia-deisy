@@ -1,0 +1,11 @@
+{
+  "git.enabled": true,
+  "git.autofetch": "all",
+  "git.autorefresh": true,
+  "git.confirmSync": false,
+  "git.enableSmartCommit": true,
+  "git.smartCommitChanges": "all",
+  "git.postCommitCommand": "push",
+  "git.rebaseWhenSync": true,
+  "git.openRepositoryInParentFolders": "always"
+}
