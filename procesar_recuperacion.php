@@ -35,7 +35,7 @@ try {
 
     // Especialistas: cédula + correo registrado (sin exponer el ID interno).
     $stmt = $db->prepare(
-        "SELECT id, ci, especialista, estatus_cuenta
+        "SELECT id, ci, especialista
          FROM especialista
          WHERE ci = :ci AND correo IS NOT NULL AND correo <> ''
            AND LOWER(correo) = :correo
@@ -57,7 +57,7 @@ try {
     } else {
         // Solicitantes: cédula + extensión.
         $stmt = $db->prepare(
-            'SELECT ci, nombre, estatus_cuenta
+            'SELECT ci, nombre
              FROM solicitante WHERE ci = :ci AND extension = :extension LIMIT 1'
         );
         $stmt->execute([':ci' => $documento, ':extension' => (int) $validacion]);

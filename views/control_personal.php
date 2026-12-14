@@ -33,8 +33,7 @@ $especialistas = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $solicitantes = [];
 if ($es_jefe) {
     $solicitantes = $db->query(
-        'SELECT ci, nombre, ubicacion, extension, estatus_cuenta,
-                intentos_fallidos, ultimo_intento_fallido, created_at
+        'SELECT ci, nombre, ubicacion, extension
          FROM solicitante
          ORDER BY nombre ASC'
     )->fetchAll(PDO::FETCH_ASSOC);
@@ -79,7 +78,7 @@ if ($es_jefe) {
     $sql_historial = "SELECT h.*, e.especialista, h.fecha_inicio, h.fecha_fin_permiso
                       FROM asistencia_historico h
                       JOIN especialista e ON h.id_especialista = e.id
-                      ORDER BY h.created_at DESC LIMIT 20";
+                      ORDER BY h.id DESC LIMIT 20";
     $stmt_h = $db->prepare($sql_historial);
     $stmt_h->execute();
     $historial_asistencia = $stmt_h->fetchAll(PDO::FETCH_ASSOC);

@@ -76,9 +76,9 @@ if ($esSolicitante) {
 // 2. Contadores para los filtros calculados en SQL (sin traer todos los tickets).
 $roleWhere = $esSolicitante ? ' WHERE ci = :ci' : '';
 $countsSql = "SELECT COUNT(*) AS total,
-        COALESCE(SUM(estatus = 'ABIERTO' AND NOT (prioridad = 'Urgente' OR fechainicial <= NOW() - INTERVAL 1 HOUR)), 0) AS abierto,
+        COALESCE(SUM(estatus = 'ABIERTO' AND NOT (0 OR fechainicial <= NOW() - INTERVAL 1 HOUR)), 0) AS abierto,
         COALESCE(SUM(estatus = 'EN PROCESO'), 0) AS proceso,
-        COALESCE(SUM(estatus = 'ABIERTO' AND (prioridad = 'Urgente' OR fechainicial <= NOW() - INTERVAL 1 HOUR)), 0) AS urgente,
+        COALESCE(SUM(estatus = 'ABIERTO' AND (0 OR fechainicial <= NOW() - INTERVAL 1 HOUR)), 0) AS urgente,
         COALESCE(SUM(estatus = 'CERRADO'), 0) AS cerrado,
         COALESCE(MAX(CASE WHEN estatus = 'ABIERTO' THEN id END), 0) AS ultimo_abierto
     FROM solicitud" . $roleWhere;

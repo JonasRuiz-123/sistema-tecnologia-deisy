@@ -43,9 +43,9 @@ try {
     // Contadores de los chips calculados en SQL (sin traer todas las filas).
     $countsStmt = $db->prepare(
         "SELECT COUNT(*) AS total,
-                COALESCE(SUM(estatus = 'ABIERTO' AND NOT (prioridad = 'Urgente' OR fechainicial <= NOW() - INTERVAL 1 HOUR)), 0) AS abierto,
+                COALESCE(SUM(estatus = 'ABIERTO' AND NOT (0 OR fechainicial <= NOW() - INTERVAL 1 HOUR)), 0) AS abierto,
                 COALESCE(SUM(estatus = 'EN PROCESO'), 0) AS proceso,
-                COALESCE(SUM(estatus = 'ABIERTO' AND (prioridad = 'Urgente' OR fechainicial <= NOW() - INTERVAL 1 HOUR)), 0) AS urgente,
+                COALESCE(SUM(estatus = 'ABIERTO' AND (0 OR fechainicial <= NOW() - INTERVAL 1 HOUR)), 0) AS urgente,
                 COALESCE(SUM(estatus = 'CERRADO'), 0) AS cerrado
          FROM solicitud s" . $roleSql
     );
@@ -58,10 +58,10 @@ try {
 
     switch ($estado) {
         case 'abierto':
-            $where[] = "s.estatus = 'ABIERTO' AND NOT (s.prioridad = 'Urgente' OR s.fechainicial <= NOW() - INTERVAL 1 HOUR)";
+            $where[] = "s.estatus = 'ABIERTO' AND NOT (s.0 OR s.fechainicial <= NOW() - INTERVAL 1 HOUR)";
             break;
         case 'urgente':
-            $where[] = "s.estatus = 'ABIERTO' AND (s.prioridad = 'Urgente' OR s.fechainicial <= NOW() - INTERVAL 1 HOUR)";
+            $where[] = "s.estatus = 'ABIERTO' AND (s.0 OR s.fechainicial <= NOW() - INTERVAL 1 HOUR)";
             break;
         case 'proceso':
             $where[] = "s.estatus = 'EN PROCESO'";
@@ -97,8 +97,8 @@ try {
     $countStmt->execute($params);
     $recordsFiltered = (int) $countStmt->fetchColumn();
 
-    $dataSql = "SELECT s.id, s.area_problema, s.descripcion, s.solucion, s.estatus, s.fechainicial,
-                       s.especialista_id, s.prioridad, t.tipo AS tipo_equipo, m.marca AS marca_equipo,
+    $dataSql = "SELECT s.id, s.area_problema, s.descripcion, '' AS solucion, s.estatus, s.fechainicial,
+                       s.especialista_id, 'Media' AS prioridad, t.tipo AS tipo_equipo, m.marca AS marca_equipo,
                        e.especialista AS tecnico, sol.nombre AS nombre_persona,
                        sol.ubicacion AS departamento_origen"
         . $from . $whereSql . "

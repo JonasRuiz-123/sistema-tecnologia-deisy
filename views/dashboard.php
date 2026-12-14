@@ -11,7 +11,7 @@ if (!is_jefe()) {
 $db = (new Database())->getConnection();
 
 // 3. CAPTURA DE FILTROS AVANZADOS
-$fecha_desde = (isset($_GET['desde']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $_GET['desde'])) ? (string) $_GET['desde'] : date('Y-m-01');
+$fecha_desde = (isset($_GET['desde']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $_GET['desde'])) ? (string) $_GET['desde'] : '2026-05-01';
 $fecha_hasta = (isset($_GET['hasta']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $_GET['hasta'])) ? (string) $_GET['hasta'] : date('Y-m-t');
 if ($fecha_hasta < $fecha_desde) {
     [$fecha_desde, $fecha_hasta] = [$fecha_hasta, $fecha_desde];

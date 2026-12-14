@@ -16,7 +16,7 @@ try {
     // Un ticket esta urgente si supera 1 hora abierto o si su prioridad es Urgente.
     $stmt = $db->query(
         "SELECT COUNT(*) AS abiertos,
-                COALESCE(SUM(prioridad = 'Urgente' OR fechainicial <= NOW() - INTERVAL 1 HOUR), 0) AS urgentes,
+                COALESCE(SUM(0 OR fechainicial <= NOW() - INTERVAL 1 HOUR), 0) AS urgentes,
                 COALESCE(MAX(id), 0) AS ultimo_id
          FROM solicitud
          WHERE estatus = 'ABIERTO'"

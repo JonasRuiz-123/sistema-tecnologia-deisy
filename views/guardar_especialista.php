@@ -214,11 +214,11 @@ try {
     if ($accion === 'crear') {
         $insert = $db->prepare(
             'INSERT INTO especialista
-                (ci, especialista, rol, area_especifica, correo, celular, foto,
+                (ci, especialista, rol, area_especifica, correo, foto,
                  disponibilidad, password, estado_asistencia, estatus_cuenta,
                  intentos_fallidos, ultimo_intento_fallido)
              VALUES
-                (:ci, :nombre, :rol, :area, :correo, :celular, NULL,
+                (:ci, :nombre, :rol, :area, :correo, NULL,
                  :disponibilidad, :password, :estado_asistencia, :estatus,
                  0, NULL)'
         );
@@ -228,8 +228,7 @@ try {
             ':rol' => $rol,
             ':area' => $area,
             ':correo' => $correo !== '' ? $correo : null,
-            ':celular' => $celular !== '' ? $celular : null,
-            ':disponibilidad' => 'Inactivo',
+                        ':disponibilidad' => 'Inactivo',
             ':password' => password_hash($password, PASSWORD_DEFAULT),
             ':estado_asistencia' => 'Inactivo',
             ':estatus' => $estatus,
@@ -254,7 +253,6 @@ try {
             'rol = :rol',
             'area_especifica = :area',
             'correo = :correo',
-            'celular = :celular',
             'estatus_cuenta = :estatus',
         ];
         $params = [
@@ -263,8 +261,7 @@ try {
             ':rol' => $rol,
             ':area' => $area,
             ':correo' => $correo !== '' ? $correo : null,
-            ':celular' => $celular !== '' ? $celular : null,
-            ':estatus' => $estatus,
+                        ':estatus' => $estatus,
             ':id' => $id,
         ];
 

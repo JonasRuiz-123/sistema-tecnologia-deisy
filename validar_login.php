@@ -34,15 +34,13 @@ try {
     }
 
     $stmt = $db->prepare(
-        'SELECT id, ci, especialista, rol, password, estatus_cuenta, intentos_fallidos, ultimo_intento_fallido, forzar_cambio_clave
-         FROM especialista WHERE ci = :ci LIMIT 1'
+        'SELECT id, ci, especialista, rol, password, disponibilidad, estatus_cuenta, intentos_fallidos, ultimo_intento_fallido FROM especialista WHERE ci = :ci LIMIT 1'
     );
     $stmt->execute([':ci' => $ci]);
     $staff = $stmt->fetch();
 
     $stmt = $db->prepare(
-        'SELECT ci, nombre, password, estatus_cuenta, intentos_fallidos, ultimo_intento_fallido, forzar_cambio_clave
-         FROM solicitante WHERE ci = :ci LIMIT 1'
+        'SELECT ci, nombre, password, estatus_cuenta, intentos_fallidos, ultimo_intento_fallido FROM solicitante WHERE ci = :ci LIMIT 1'
     );
     $stmt->execute([':ci' => $ci]);
     $requester = $stmt->fetch();
