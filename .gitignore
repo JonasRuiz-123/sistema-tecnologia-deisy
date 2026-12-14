@@ -16,8 +16,13 @@ backups/*
 !backups/.gitkeep
 *.sql
 !database/migrations/*.sql
+!database/schema.sql
 *.sql.gz
 *.dump
+
+# Copias temporales locales
+*.bak
+*.rota
 
 # Configuración de editores y sistema
 .idea/
