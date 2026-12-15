@@ -1,7 +1,7 @@
 <?php
 /**
  * FONDAS - Descarga segura de adjuntos de tickets.
- * Solo el solicitante dueño del ticket, el personal técnico o el Jefe.
+ * Solo el solicitante dueño del ticket, el personal técnico o la jefatura.
  */
 
 require_once __DIR__ . '/includes/bootstrap.php';

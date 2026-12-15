@@ -815,7 +815,7 @@ if (!function_exists('notificar_ci')) {
 
 if (!function_exists('notificar_staff')) {
     /**
-     * Notifica a todo el personal activo (Jefe y técnicos).
+     * Notifica a todo el personal activo (jefatura y técnicos).
      */
     function notificar_staff(PDO $db, string $titulo, string $mensaje, ?string $url = null): void
     {
