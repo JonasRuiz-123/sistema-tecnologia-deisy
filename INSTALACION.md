@@ -17,10 +17,11 @@ Sistema de gestión de incidencias y control de personal, en PHP + MySQL.
    php scripts/migrate.php
    ```
 
-3. Cargar datos mínimos de desarrollo:
+3. Cargar catálogos base (opcional, para desarrollo):
 
    ```bash
-   php scripts/seed.php
+   php scripts/seed.php          # catálogos
+   php scripts/seed.php --demo   # catálogos + cuentas de ejemplo
    ```
 
 4. Verificar la instalación:
@@ -31,15 +32,18 @@ Sistema de gestión de incidencias y control de personal, en PHP + MySQL.
 
 5. Abrir el proyecto desde el navegador (por ejemplo `http://localhost/sistema_fondas`).
 
-## Credenciales semilla
+## Credenciales de ejemplo (`--demo`)
 
 Todas las cuentas usan la contraseña `Fondas2026*`.
 
 | Rol | Cédula | Uso |
 | --- | --- | --- |
-| Jefe | `10000001` | Estadísticas, auditoría, control de personal |
+| Gerente | `10000001` | Estadísticas, auditoría, control de personal |
 | Técnico | `10000002` | Aceptar y cerrar tickets, control de personal |
 | Solicitante | `20000001` | Registrar y consultar sus tickets |
+
+El rol **Coordinador** existe con exactamente los mismos permisos que Gerente y se
+asigna desde **Control de personal → Editar ficha**.
 
 > Cambie estas contraseñas antes de publicar el sistema en producción.
 
@@ -47,10 +51,10 @@ Todas las cuentas usan la contraseña `Fondas2026*`.
 
 1. El solicitante (o un especialista) registra una solicitud.
 2. El ticket nace en estado `ABIERTO`, sin técnico asignado.
-3. Cualquier técnico o el Jefe puede aceptarlo desde `ver_tickets.php`.
+3. Cualquier técnico, el Gerente o el Coordinador puede aceptarlo desde `ver_tickets.php`.
    La aceptación es atómica: solo un usuario puede quedarse con el ticket.
 4. Al aceptarlo pasa a `EN PROCESO` y queda asignado a quien lo aceptó.
-5. Solo el técnico asignado o el Jefe pueden cerrarlo.
+5. Solo el técnico asignado, el Gerente o el Coordinador pueden cerrarlo.
 6. El cierre guarda la solución en `solicitud.solucion` y es idempotente.
 
 ## Seguridad implementada
@@ -66,8 +70,8 @@ Todas las cuentas usan la contraseña `Fondas2026*`.
   alta/edición de personal y cambio desde **Mi cuenta**.
 - Recuperación de contraseña mediante token de un solo uso con vencimiento.
   Especialistas validan con su **correo registrado**; solicitantes con su extensión.
-- Control de acceso por rol (`Jefe`, `Tecnico`, `Solicitante`).
-- Descarga de reposos médicos solo para el titular o el Jefe.
+- Control de acceso por rol (`Gerente`, `Coordinador`, `Tecnico`, `Solicitante`).
+- Descarga de reposos médicos solo para el titular o la jefatura.
 - Validación de archivos por MIME real y tamaño máximo.
 - Registro de auditoría en las acciones sensibles y log de accesos denegados/CSRF.
 - Cabeceras `Content-Security-Policy` y `Permissions-Policy`.
@@ -87,7 +91,7 @@ La contraseña de la base se pasa por la variable de entorno `MYSQL_PWD`.
 
 ## Cuentas de solicitantes
 
-El Jefe puede activar, desactivar, desbloquear y restablecer la contraseña de
+El Gerente o el Coordinador puede activar, desactivar, desbloquear y restablecer la contraseña de
 las cuentas de solicitantes desde **Control de personal → Cuentas de solicitantes**.
 Al restablecer se genera una clave temporal que debe entregarse personalmente;
 el sistema obliga a cambiarla al iniciar sesión (columna `forzar_cambio_clave`).
@@ -101,7 +105,7 @@ dueño y el personal pueden:
 - Comentar el caso (`solicitud_comentarios`).
 - Adjuntar y descargar archivos PDF, JPG, PNG o TXT (`solicitud_adjuntos`,
   guardados en `uploads/adjuntos/` y servidos solo por `descargar_adjunto.php`).
-- Cambiar prioridad, reasignar técnico (Jefe) o cancelar el ticket.
+- Cambiar prioridad, reasignar técnico (Gerente/Coordinador) o cancelar el ticket.
 - Exportar la lista filtrada a CSV (`exportar_tickets.php`).
 
 ## Migración desde producción

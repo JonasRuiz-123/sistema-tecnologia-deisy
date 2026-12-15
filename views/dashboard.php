@@ -421,8 +421,8 @@ foreach($res_esp as $row) {
                         ?>
                         <tr>
                             <td>#<?php echo $r['id']; ?></td>
-                            <td><span class="fw-bold text-dark"><?php echo htmlspecialchars($r['nombre_persona']); ?></span></td>
-                            <td class="small text-muted"><?php echo htmlspecialchars(substr($r['descripcion'], 0, 80)) . '...'; ?></td>
+                            <td><span class="fw-bold text-dark"><?php echo htmlspecialchars($r['nombre_persona'] ?? ''); ?></span></td>
+                            <td class="small text-muted"><?php echo htmlspecialchars(substr((string) $r['descripcion'], 0, 80)) . '...'; ?></td>
                             <td><span class="badge bg-light text-dark border"><?php echo htmlspecialchars($r['tecnico_nombre'] ?? 'Sin asignar'); ?></span></td>
                             <td class="small f-nowrap"><?php echo date('d/m/Y h:i A', strtotime($r['fechainicial'])); ?></td>
                             <td><span class="f-badge <?php echo $badge_class; ?>"><?php echo $estatus_texto; ?></span></td>
@@ -477,8 +477,8 @@ foreach($modales as $m): ?>
                             }
                         ?>
                         <tr><td class="ps-4">#<?php echo $r['id']; ?></td>
-                            <td><span class="fw-bold text-dark"><?php echo htmlspecialchars($r['nombre_persona']); ?></span></td>
-                            <td class="small text-muted"><?php echo htmlspecialchars(substr($r['descripcion'], 0, 50)) . '...'; ?></td>
+                            <td><span class="fw-bold text-dark"><?php echo htmlspecialchars($r['nombre_persona'] ?? ''); ?></span></td>
+                            <td class="small text-muted"><?php echo htmlspecialchars(substr((string) $r['descripcion'], 0, 50)) . '...'; ?></td>
                             <td><span class="badge bg-light text-dark border"><?php echo htmlspecialchars($r['tecnico_nombre'] ?? 'Sin asignar'); ?></span></td>
                             <td class="small"><?php echo date('d/m/Y', strtotime($r['fechainicial'])); ?></td>
                             <td><span class="f-badge f-badge--<?php echo $st_class; ?>"><?php echo $est_mod; ?></span></td></tr>

@@ -116,7 +116,7 @@ CREATE TABLE `especialista` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `ci` varchar(15) DEFAULT NULL,
   `especialista` varchar(100) NOT NULL,
-  `rol` enum('Jefe','Tecnico') NOT NULL DEFAULT 'Tecnico',
+  `rol` enum('Gerente','Coordinador','Tecnico') NOT NULL DEFAULT 'Tecnico',
   `area_especifica` varchar(100) NOT NULL DEFAULT 'General',
   `correo` varchar(100) DEFAULT NULL,
   `celular` varchar(20) DEFAULT NULL,
