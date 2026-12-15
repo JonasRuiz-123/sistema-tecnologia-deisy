@@ -226,11 +226,21 @@ if (!function_exists('is_staff')) {
     }
 }
 
+if (!function_exists('es_rol_jefatura')) {
+    /**
+     * Gerente y Coordinador comparten exactamente los mismos permisos.
+     */
+    function es_rol_jefatura(?string $rol): bool
+    {
+        return in_array($rol, ['Gerente', 'Coordinador'], true);
+    }
+}
+
 if (!function_exists('is_jefe')) {
     function is_jefe(): bool
     {
         $user = current_user();
-        return is_staff() && ($user['rol'] ?? '') === 'Jefe';
+        return is_staff() && es_rol_jefatura($user['rol'] ?? '');
     }
 }
 
