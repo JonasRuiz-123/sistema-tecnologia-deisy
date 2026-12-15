@@ -1,7 +1,7 @@
 <?php
 /**
  * FONDAS - Administración de cuentas de solicitantes.
- * Módulo exclusivo del rol Jefe: activar, desactivar, desbloquear y
+ * Módulo exclusivo de la jefatura (Gerente o Coordinador): activar, desactivar, desbloquear y
  * restablecer la contraseña con una clave temporal.
  */
 
@@ -11,7 +11,7 @@ require_once __DIR__ . '/../config/database.php';
 require_login();
 
 if (!is_jefe()) {
-    abort(403, 'Solo el Jefe puede administrar las cuentas de solicitantes.');
+    abort(403, 'Solo Gerente o Coordinador puede administrar las cuentas de solicitantes.');
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -65,7 +65,7 @@ try {
         audit_log(
             $db,
             'Cuenta de Solicitante Restablecida',
-            'El Jefe generó una contraseña temporal para la cédula ' . $ci . ' (' . $nombreCuenta . ').',
+            'La jefatura generó una contraseña temporal para la cédula ' . $ci . ' (' . $nombreCuenta . ').',
             null,
             client_ip()
         );
@@ -95,7 +95,7 @@ try {
         audit_log(
             $db,
             'Cuenta de Solicitante Actualizada',
-            'El Jefe ' . $etiqueta . ' la cuenta de la cédula ' . $ci . ' (' . $nombreCuenta . ').',
+            'La jefatura ' . $etiqueta . ' la cuenta de la cédula ' . $ci . ' (' . $nombreCuenta . ').',
             null,
             client_ip()
         );

@@ -163,7 +163,7 @@ try {
 
         case 'cancelar':
             if (!$esDueno && !$esJefe) {
-                abort(403, 'Solo el solicitante del ticket o el Jefe pueden cancelarlo.');
+                abort(403, 'Solo el solicitante del ticket, el Gerente o el Coordinador pueden cancelarlo.');
             }
             if ($cerrado) {
                 flash('warning', 'El ticket ya está cerrado o cancelado.');
@@ -198,7 +198,7 @@ try {
 
         case 'reasignar':
             if (!$esJefe) {
-                abort(403, 'Solo el Jefe puede reasignar tickets.');
+                abort(403, 'Solo Gerente o Coordinador puede reasignar tickets.');
             }
             if ($estatusActual === 'CERRADO') {
                 flash('warning', 'No se puede reasignar un ticket cerrado.');
@@ -224,7 +224,7 @@ try {
 
         case 'prioridad':
             if (!$esJefe && !$esAsignado) {
-                abort(403, 'Solo el Jefe o el técnico asignado pueden cambiar la prioridad.');
+                abort(403, 'Solo Gerente, Coordinador o el técnico asignado pueden cambiar la prioridad.');
             }
 
             $prioridad = post_value('prioridad');

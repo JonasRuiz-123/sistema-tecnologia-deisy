@@ -1,7 +1,7 @@
 <?php
 /**
  * FONDAS - Administración del catálogo de áreas de atención.
- * Módulo exclusivo del rol Jefe.
+ * Módulo exclusivo de la jefatura (Gerente o Coordinador).
  */
 
 require_once __DIR__ . '/../includes/bootstrap.php';
@@ -10,7 +10,7 @@ require_once __DIR__ . '/../config/database.php';
 require_login();
 
 if (!is_jefe()) {
-    abort(403, 'Solo el Jefe puede administrar el catálogo de áreas.');
+    abort(403, 'Solo Gerente o Coordinador puede administrar el catálogo de áreas.');
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

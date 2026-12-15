@@ -41,7 +41,7 @@ if (!$esJefe && !$esAsignado) {
         flash('warning', 'Primero debe aceptar el ticket #' . $idTicket . ' en la lista antes de cerrarlo.');
         redirect('ver_tickets.php');
     }
-    abort(403, 'Solo el técnico asignado o el Jefe pueden cerrar este ticket.');
+    abort(403, 'Solo el técnico asignado, el Gerente o el Coordinador pueden cerrar este ticket.');
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirmar_cierre'])) {
