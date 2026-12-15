@@ -644,7 +644,7 @@ function foto_especialista(array $row, string $raizApp): string
     </footer>
 </div>
 
-<!-- MODAL: NUEVO ESPECIALISTA (Solo Jefe) -->
+<!-- MODAL: NUEVO ESPECIALISTA (Solo jefatura) -->
 <?php if ($es_jefe): ?>
 <div class="modal fade" id="modalNuevoEspecialista" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
@@ -695,7 +695,8 @@ function foto_especialista(array $row, string $raizApp): string
                                     <label class="form-label fw-bold small">Rol *</label>
                                     <select name="rol" class="form-select" required>
                                         <option value="Tecnico" selected>Técnico</option>
-                                        <option value="Jefe">Jefe</option>
+                                        <option value="Gerente">Gerente</option>
+                                        <option value="Coordinador">Coordinador</option>
                                     </select>
                                 </div>
                                 <div class="col-md-3">
@@ -965,7 +966,8 @@ function foto_especialista(array $row, string $raizApp): string
                                     <label class="form-label fw-bold small">Rol *</label>
                                     <select name="rol" class="form-select" required>
                                         <option value="Tecnico" <?php echo $rol_fila === 'Tecnico' ? 'selected' : ''; ?>>Técnico</option>
-                                        <option value="Jefe" <?php echo $rol_fila === 'Jefe' ? 'selected' : ''; ?>>Jefe</option>
+                                        <option value="Gerente" <?php echo $rol_fila === 'Gerente' ? 'selected' : ''; ?>>Gerente</option>
+                                        <option value="Coordinador" <?php echo $rol_fila === 'Coordinador' ? 'selected' : ''; ?>>Coordinador</option>
                                     </select>
                                 </div>
                                 <div class="col-md-3">
@@ -1072,7 +1074,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // Generar contraseña segura y mostrarla al Jefe para que pueda anotarla o copiarla.
+    // Generar contraseña segura y mostrarla a la jefatura para que pueda anotarla o copiarla.
     document.querySelectorAll('[data-generar-clave]').forEach(function (btn) {
         btn.addEventListener('click', function () {
             const form = btn.closest('form');
@@ -1113,7 +1115,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // Filtro en vivo de especialistas (solo Jefe).
+    // Filtro en vivo de especialistas (solo jefatura).
     const filtroTexto = document.getElementById('filtroTextoPersonal');
     const filtroRol = document.getElementById('filtroRolPersonal');
     const filtroEstado = document.getElementById('filtroEstadoPersonal');
@@ -1142,7 +1144,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (el && el.tagName === 'SELECT') el.addEventListener('change', aplicarFiltrosPersonal);
     });
 
-    // Filtro en vivo de cuentas de solicitantes (solo Jefe).
+    // Filtro en vivo de cuentas de solicitantes (solo jefatura).
     const filtroSolicitantes = document.getElementById('filtroSolicitantes');
     const contadorSolicitantes = document.getElementById('contadorSolicitantes');
     if (filtroSolicitantes) {
