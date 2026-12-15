@@ -14,11 +14,11 @@ $user = current_user();
 $id_logueado = (int) $user['id'];
 $rol_logueado = (string) $user['rol'];
 $nombre_usuario_logueado = (string) $user['nombre'];
-$es_jefe = is_jefe();
+$es_jefatura = is_jefatura();
 $raizApp = dirname(__DIR__);
 
 // CONSULTA DE ESPECIALISTAS SEGUN ROL
-if ($es_jefe) {
+if ($es_jefatura) {
     $query = "SELECT * FROM especialista ORDER BY rol ASC, especialista ASC";
     $stmt = $db->prepare($query);
 } else {
@@ -31,7 +31,7 @@ $especialistas = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Cuentas de solicitantes (solo visibles para la jefatura).
 $solicitantes = [];
-if ($es_jefe) {
+if ($es_jefatura) {
     $solicitantes = $db->query(
         'SELECT ci, nombre, ubicacion, extension
          FROM solicitante
@@ -41,7 +41,7 @@ if ($es_jefe) {
 
 // Catalogo de areas de atencion (solo jefatura).
 $areas = [];
-if ($es_jefe) {
+if ($es_jefatura) {
     try {
         $areas = $db->query(
             'SELECT id, nombre, especialidad, activa FROM area ORDER BY activa DESC, nombre ASC'
@@ -74,7 +74,7 @@ foreach ($especialistas as $e) {
 
 // CONSULTA DE HISTORIAL (Solo para la jefatura)
 $historial_asistencia = [];
-if ($es_jefe) {
+if ($es_jefatura) {
     $sql_historial = "SELECT h.*, e.especialista, h.fecha_inicio, h.fecha_fin_permiso
                       FROM asistencia_historico h
                       JOIN especialista e ON h.id_especialista = e.id
@@ -238,7 +238,7 @@ function foto_especialista(array $row, string $raizApp): string
                 <div class="f-user-menu__panel" role="menu">
                     <a href="home_especialista.php" role="menuitem"><i class="fas fa-house" aria-hidden="true"></i> Panel principal</a>
                     <a href="../ver_tickets.php" role="menuitem"><i class="fas fa-ticket" aria-hidden="true"></i> Gestión de tickets</a>
-                    <?php if ($es_jefe): ?>
+                    <?php if ($es_jefatura): ?>
                         <a href="dashboard.php" role="menuitem"><i class="fas fa-chart-line" aria-hidden="true"></i> Estadísticas</a>
                         <a href="../auditoria_sistema.php" role="menuitem"><i class="fas fa-shield-halved" aria-hidden="true"></i> Auditoría forense</a>
                     <?php endif; ?>
@@ -280,7 +280,7 @@ function foto_especialista(array $row, string $raizApp): string
                 <h1 class="f-page-title">Control de <span>personal</span></h1>
                 <p class="f-page-subtitle">Consulta la disponibilidad del equipo, actualiza el estatus y administra las fichas del personal.</p>
             </div>
-            <?php if ($es_jefe): ?>
+            <?php if ($es_jefatura): ?>
                 <div class="f-toolbar__group">
                     <a href="#solicitantes" class="f-btn f-btn--light">
                         <i class="fas fa-user-graduate" aria-hidden="true"></i> Solicitantes
@@ -315,7 +315,7 @@ function foto_especialista(array $row, string $raizApp): string
                             </span>
                         </button>
 
-                        <?php if ($es_jefe): ?>
+                        <?php if ($es_jefatura): ?>
                             <button type="button" class="cp-stat cp-stat--new" data-bs-toggle="modal" data-bs-target="#modalNuevoEspecialista">
                                 <span class="cp-stat__icon"><i class="fas fa-user-plus" aria-hidden="true"></i></span>
                                 <span class="cp-stat__text">
@@ -337,7 +337,7 @@ function foto_especialista(array $row, string $raizApp): string
             </aside>
 
             <div class="col-lg-9">
-                <?php if ($es_jefe): ?>
+                <?php if ($es_jefatura): ?>
                 <div class="f-toolbar">
                     <div class="f-toolbar__group">
                         <div class="f-search">
@@ -379,7 +379,7 @@ function foto_especialista(array $row, string $raizApp): string
 
                     $color_estado = ($estado == 'Activo') ? '#28a745' : (($estado == 'Inactivo') ? '#dc3545' : '#ffc107');
                     $ruta_foto = foto_especialista($row, $raizApp);
-                    $puede_gestionar = $es_jefe || $id === $id_logueado;
+                    $puede_gestionar = $es_jefatura || $id === $id_logueado;
                     $textoBusqueda = mb_strtolower(trim(($row['especialista'] ?? '') . ' ' . ($row['ci'] ?? '') . ' ' . ($row['area_especifica'] ?? '')), 'UTF-8');
                 ?>
                 <div class="tarjeta-especialista"
@@ -415,7 +415,7 @@ function foto_especialista(array $row, string $raizApp): string
                         <h3 class="cp-person__name"><?php echo e($row['especialista']); ?></h3>
                         <div><span class="cp-person__area"><?php echo e($row['area_especifica']); ?></span></div>
 
-                        <?php if ($es_jefe && !empty($row['ci'])): ?>
+                        <?php if ($es_jefatura && !empty($row['ci'])): ?>
                             <p class="cp-person__meta"><strong>CI:</strong> <?php echo e($row['ci']); ?> · <strong>ID:</strong> #<?php echo $id; ?></p>
                         <?php endif; ?>
 
@@ -437,7 +437,7 @@ function foto_especialista(array $row, string $raizApp): string
                                         data-bs-toggle="modal" data-bs-target="#gestionar<?php echo $id; ?>">
                                     <i class="fas fa-clock" aria-hidden="true"></i> Actualizar estado
                                 </button>
-                                <?php if ($es_jefe): ?>
+                                <?php if ($es_jefatura): ?>
                                     <button type="button" class="f-btn f-btn--light f-btn--sm f-btn--block"
                                             data-bs-toggle="modal" data-bs-target="#editar<?php echo $id; ?>">
                                         <i class="fas fa-user-pen" aria-hidden="true"></i> Editar ficha
@@ -454,7 +454,7 @@ function foto_especialista(array $row, string $raizApp): string
             </div>
         </div>
 
-        <?php if ($es_jefe): ?>
+        <?php if ($es_jefatura): ?>
         <section class="f-card f-mt-4" id="solicitantes">
             <div class="f-card__header">
                 <h2 class="f-card__title"><i class="fas fa-user-graduate" aria-hidden="true"></i> Cuentas de solicitantes</h2>
@@ -572,7 +572,7 @@ function foto_especialista(array $row, string $raizApp): string
         </section>
         <?php endif; ?>
 
-        <?php if ($es_jefe): ?>
+        <?php if ($es_jefatura): ?>
         <section class="f-card f-mt-4" id="areas">
             <div class="f-card__header">
                 <h2 class="f-card__title"><i class="fas fa-sitemap" aria-hidden="true"></i> Catálogo de áreas</h2>
@@ -645,7 +645,7 @@ function foto_especialista(array $row, string $raizApp): string
 </div>
 
 <!-- MODAL: NUEVO ESPECIALISTA (Solo jefatura) -->
-<?php if ($es_jefe): ?>
+<?php if ($es_jefatura): ?>
 <div class="modal fade" id="modalNuevoEspecialista" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
         <div class="modal-content shadow-lg">
@@ -793,7 +793,7 @@ function foto_especialista(array $row, string $raizApp): string
     </div>
 </div>
 
-<?php if ($es_jefe): ?>
+<?php if ($es_jefatura): ?>
 <!-- MODAL: BITACORA -->
 <div class="modal fade" id="modalHistorial" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl">
@@ -861,12 +861,12 @@ function foto_especialista(array $row, string $raizApp): string
 <?php endif; ?>
 
 <?php foreach ($especialistas as $row): $id = (int) $row['id']; $rol_fila = (string) ($row['rol'] ?? 'Tecnico'); ?>
-<?php if ($es_jefe || $id === $id_logueado): ?>
+<?php if ($es_jefatura || $id === $id_logueado): ?>
 <!-- MODAL: ACTUALIZAR ESTADO -->
 <div class="modal fade" id="gestionar<?php echo $id; ?>" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-dark text-white border-0"><h5 class="modal-title"><?php echo $es_jefe && $id !== $id_logueado ? 'Actualizar Estatus de ' . e($row['especialista']) : 'Mi Estatus'; ?></h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header bg-dark text-white border-0"><h5 class="modal-title"><?php echo $es_jefatura && $id !== $id_logueado ? 'Actualizar Estatus de ' . e($row['especialista']) : 'Mi Estatus'; ?></h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
             <div class="modal-body p-4">
                 <form action="actualizar_estado.php" method="POST" enctype="multipart/form-data">
                     <?php echo csrf_field(); ?>
@@ -907,7 +907,7 @@ function foto_especialista(array $row, string $raizApp): string
     </div>
 </div>
 
-<?php if ($es_jefe): ?>
+<?php if ($es_jefatura): ?>
 <!-- MODAL: EDITAR FICHA -->
 <div class="modal fade" id="editar<?php echo $id; ?>" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">

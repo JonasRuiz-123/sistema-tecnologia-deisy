@@ -28,7 +28,7 @@ if (!$registro || empty($registro['reposo_archivo'])) {
     abort(404, 'El archivo de reposo no existe.');
 }
 
-if (!is_jefe() && (int) $registro['id_especialista'] !== (int) $user['id']) {
+if (!is_jefatura() && (int) $registro['id_especialista'] !== (int) $user['id']) {
     abort(403, 'No tiene permisos para ver este reposo.');
 }
 

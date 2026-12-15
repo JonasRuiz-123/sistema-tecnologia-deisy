@@ -4,7 +4,7 @@ require_once __DIR__ . '/config/database.php';
 
 require_login();
 
-if (!is_jefe()) {
+if (!is_jefatura()) {
     abort(403, 'Solo Gerente o Coordinador puede consultar la auditoría del sistema.');
 }
 

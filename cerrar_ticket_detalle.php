@@ -33,10 +33,10 @@ if (!$ticket) {
     abort(404, 'El ticket solicitado no existe.');
 }
 
-$esJefe = is_jefe();
+$esJefatura = is_jefatura();
 $esAsignado = (int) ($ticket['especialista_id'] ?? 0) === (int) $user['id'];
 
-if (!$esJefe && !$esAsignado) {
+if (!$esJefatura && !$esAsignado) {
     if (normalize_status($ticket['estatus']) === 'ABIERTO' && empty($ticket['especialista_id'])) {
         flash('warning', 'Primero debe aceptar el ticket #' . $idTicket . ' en la lista antes de cerrarlo.');
         redirect('ver_tickets.php');

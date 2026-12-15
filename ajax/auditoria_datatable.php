@@ -6,7 +6,7 @@ require_once __DIR__ . '/../config/database.php';
 
 require_login();
 
-if (!is_jefe()) {
+if (!is_jefatura()) {
     json_response(['error' => 'No autorizado'], 403);
 }
 

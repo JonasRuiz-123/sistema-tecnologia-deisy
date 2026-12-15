@@ -2,7 +2,7 @@
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../config/database.php';
 
-if (!is_logged_in() || !is_jefe()) {
+if (!is_logged_in() || !is_jefatura()) {
     json_response(['error' => 'Acceso no autorizado'], 403);
 }
 

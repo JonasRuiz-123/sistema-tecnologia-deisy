@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 verify_csrf();
 
 $user = current_user();
-$esJefe = is_jefe();
+$esJefatura = is_jefatura();
 
 $idEspecialista = (int) ($_POST['id_especialista'] ?? 0);
 $estado = post_value('disponibilidad');
@@ -32,7 +32,7 @@ if ($idEspecialista <= 0) {
     redirect('control_personal.php');
 }
 
-if (!$esJefe && $idEspecialista !== (int) $user['id']) {
+if (!$esJefatura && $idEspecialista !== (int) $user['id']) {
     abort(403, 'Solo puede actualizar su propio estatus.');
 }
 

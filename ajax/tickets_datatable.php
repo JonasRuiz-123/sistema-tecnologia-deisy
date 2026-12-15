@@ -131,7 +131,7 @@ try {
             $texto = $horas_pasadas >= 1 ? 'URGENTE (' . $horas_pasadas . 'H)' : 'URGENTE';
         }
 
-        $puedeCerrar = is_jefe() || ((int) ($t['especialista_id'] ?? 0) === (int) $user['id']);
+        $puedeCerrar = is_jefatura() || ((int) ($t['especialista_id'] ?? 0) === (int) $user['id']);
 
         $cells = [];
 

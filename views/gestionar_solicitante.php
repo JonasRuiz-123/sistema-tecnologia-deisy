@@ -10,7 +10,7 @@ require_once __DIR__ . '/../config/database.php';
 
 require_login();
 
-if (!is_jefe()) {
+if (!is_jefatura()) {
     abort(403, 'Solo Gerente o Coordinador puede administrar las cuentas de solicitantes.');
 }
 

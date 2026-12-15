@@ -36,7 +36,7 @@ if (!$ticket) {
 
 $esSolicitante = is_solicitante();
 $esStaff = is_staff();
-$esJefe = is_jefe();
+$esJefatura = is_jefatura();
 $esDueno = (string) ($user['ci'] ?? '') === (string) $ticket['ci'];
 $esAsignado = (int) ($ticket['especialista_id'] ?? 0) === (int) ($user['id'] ?? 0);
 
@@ -162,7 +162,7 @@ try {
             break;
 
         case 'cancelar':
-            if (!$esDueno && !$esJefe) {
+            if (!$esDueno && !$esJefatura) {
                 abort(403, 'Solo el solicitante del ticket, el Gerente o el Coordinador pueden cancelarlo.');
             }
             if ($cerrado) {
@@ -197,7 +197,7 @@ try {
             break;
 
         case 'reasignar':
-            if (!$esJefe) {
+            if (!$esJefatura) {
                 abort(403, 'Solo Gerente o Coordinador puede reasignar tickets.');
             }
             if ($estatusActual === 'CERRADO') {
@@ -223,7 +223,7 @@ try {
             break;
 
         case 'prioridad':
-            if (!$esJefe && !$esAsignado) {
+            if (!$esJefatura && !$esAsignado) {
                 abort(403, 'Solo Gerente, Coordinador o el técnico asignado pueden cambiar la prioridad.');
             }
 

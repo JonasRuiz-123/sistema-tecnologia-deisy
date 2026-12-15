@@ -32,7 +32,7 @@ if (!$ticket) {
 
 $esSolicitante = is_solicitante();
 $esStaff = is_staff();
-$esJefe = is_jefe();
+$esJefatura = is_jefatura();
 $esDueno = (string) ($user['ci'] ?? '') === (string) $ticket['ci'];
 $esAsignado = (int) ($ticket['especialista_id'] ?? 0) === (int) ($user['id'] ?? 0);
 
@@ -73,16 +73,16 @@ $historial->execute([':id' => $id]);
 $historial = $historial->fetchAll(PDO::FETCH_ASSOC);
 
 $especialistas = [];
-if ($esJefe) {
+if ($esJefatura) {
     $especialistas = $db->query(
         "SELECT id, especialista FROM especialista WHERE estatus_cuenta = 'Activo' ORDER BY especialista ASC"
     )->fetchAll(PDO::FETCH_ASSOC);
 }
 
-$puedeCancelar = ($esDueno || $esJefe) && !$cerrado;
-$puedeCerrar = $esStaff && ($esJefe || $esAsignado) && !$cerrado;
-$puedeReasignar = $esJefe && $estatus !== 'CERRADO';
-$puedePrioridad = $esJefe || $esAsignado;
+$puedeCancelar = ($esDueno || $esJefatura) && !$cerrado;
+$puedeCerrar = $esStaff && ($esJefatura || $esAsignado) && !$cerrado;
+$puedeReasignar = $esJefatura && $estatus !== 'CERRADO';
+$puedePrioridad = $esJefatura || $esAsignado;
 $puedeComentar = $esStaff || $esDueno;
 
 $nombre_usuario = (string) ($user['nombre'] ?? 'Usuario');

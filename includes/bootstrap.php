@@ -236,8 +236,8 @@ if (!function_exists('es_rol_jefatura')) {
     }
 }
 
-if (!function_exists('is_jefe')) {
-    function is_jefe(): bool
+if (!function_exists('is_jefatura')) {
+    function is_jefatura(): bool
     {
         $user = current_user();
         return is_staff() && es_rol_jefatura($user['rol'] ?? '');

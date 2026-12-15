@@ -23,7 +23,7 @@ if ($row && !empty($row['area_especifica'])) {
     $titulo_dinamico = (string) $row['area_especifica'];
 }
 
-$esJefeSesion = is_jefe();
+$esJefaturaSesion = is_jefatura();
 $inicial_usuario = mb_strtoupper(mb_substr($nombre_usuario, 0, 1, 'UTF-8'), 'UTF-8');
 ?>
 
@@ -135,7 +135,7 @@ $inicial_usuario = mb_strtoupper(mb_substr($nombre_usuario, 0, 1, 'UTF-8'), 'UTF
                     <div class="f-user-menu__panel" role="menu">
                         <a href="../ver_tickets.php" role="menuitem"><i class="fas fa-ticket" aria-hidden="true"></i> Gestión de tickets</a>
                         <a href="control_personal.php" role="menuitem"><i class="fas fa-users-gear" aria-hidden="true"></i> Control de personal</a>
-                        <?php if ($esJefeSesion): ?>
+                        <?php if ($esJefaturaSesion): ?>
                             <a href="dashboard.php" role="menuitem"><i class="fas fa-chart-line" aria-hidden="true"></i> Estadísticas</a>
                             <a href="../auditoria_sistema.php" role="menuitem"><i class="fas fa-shield-halved" aria-hidden="true"></i> Auditoría forense</a>
                         <?php endif; ?>
@@ -217,7 +217,7 @@ $inicial_usuario = mb_strtoupper(mb_substr($nombre_usuario, 0, 1, 'UTF-8'), 'UTF
                     <span class="f-module-card__cta">Ver personal <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
                 </a>
 
-                <?php if ($esJefeSesion): ?>
+                <?php if ($esJefaturaSesion): ?>
                     <a href="dashboard.php" class="f-module-card f-reveal" style="animation-delay:.17s">
                         <span class="f-module-card__icon">
                             <img src="../img/estadisticas2.png" alt="Estadísticas">
