@@ -346,7 +346,8 @@ function foto_especialista(array $row, string $raizApp): string
                         </div>
                         <select id="filtroRolPersonal" class="f-select" aria-label="Filtrar por rol" style="max-width:170px">
                             <option value="">Todos los roles</option>
-                            <option value="Jefe">Jefe</option>
+                            <option value="Gerente">Gerente</option>
+                            <option value="Coordinador">Coordinador</option>
                             <option value="Tecnico">Técnico</option>
                         </select>
                         <select id="filtroEstadoPersonal" class="f-select" aria-label="Filtrar por estatus" style="max-width:210px">
@@ -368,12 +369,13 @@ function foto_especialista(array $row, string $raizApp): string
                     $estatusCuenta = (string) ($row['estatus_cuenta'] ?? 'Activo');
                     $area_raw = strtoupper($row['area_especifica'] ?? '');
                     $rol_fila = (string) ($row['rol'] ?? 'Tecnico');
+                    $esJefaturaFila = in_array($rol_fila, ['Gerente', 'Coordinador'], true);
 
                     $clase_area = '';
                     if (strpos($area_raw, 'SOPORTE') !== false) $clase_area = 'franja-soporte';
                     elseif (strpos($area_raw, 'DESARROLLO') !== false) $clase_area = 'franja-desarrollo';
                     elseif (strpos($area_raw, 'INFRAESTRUCTURA') !== false) $clase_area = 'franja-infraestructura';
-                    elseif ($rol_fila !== 'Tecnico') $clase_area = 'franja-gerencia';
+                    elseif ($esJefaturaFila) $clase_area = 'franja-gerencia';
 
                     $color_estado = ($estado == 'Activo') ? '#28a745' : (($estado == 'Inactivo') ? '#dc3545' : '#ffc107');
                     $ruta_foto = foto_especialista($row, $raizApp);
@@ -387,7 +389,7 @@ function foto_especialista(array $row, string $raizApp): string
                     <article class="cp-person <?php echo $clase_area; ?>">
                         <div class="cp-person__top">
                             <div class="cp-person__tags">
-                                <span class="f-badge <?php echo $rol_fila === 'Jefe' ? 'f-badge--gold' : 'f-badge--neutral'; ?>">
+                                <span class="f-badge <?php echo $esJefaturaFila ? 'f-badge--gold' : 'f-badge--neutral'; ?>">
                                     <?php echo e($rol_fila); ?>
                                 </span>
                                 <?php if ($estatusCuenta !== 'Activo'): ?>
@@ -467,7 +469,7 @@ function foto_especialista(array $row, string $raizApp): string
                         </div>
                     </div>
                     <div class="f-toolbar__group">
-                        <span class="f-hint" style="margin:0">Solo el Jefe puede administrar estas cuentas.</span>
+                        <span class="f-hint" style="margin:0">Solo Gerente o Coordinador puede administrar estas cuentas.</span>
                     </div>
                 </div>
 
