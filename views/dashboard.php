@@ -5,7 +5,7 @@ require_once __DIR__ . '/../config/database.php';
 require_login();
 
 if (!is_jefe()) {
-    abort(403, 'Solo el Jefe puede acceder a las estadísticas y reportes.');
+    abort(403, 'Solo Gerente o Coordinador puede acceder a las estadísticas y reportes.');
 }
 
 $db = (new Database())->getConnection();
@@ -239,7 +239,7 @@ foreach($res_esp as $row) {
                 <button type="button" class="f-user-menu__btn" aria-haspopup="true" aria-expanded="false">
                     <span class="f-avatar" aria-hidden="true"><?php echo e(mb_strtoupper(mb_substr((string) ($_SESSION['nombre'] ?? 'U'), 0, 1, 'UTF-8'), 'UTF-8')); ?></span>
                     <span class="f-user-menu__name">
-                        <small>Jefe</small>
+                        <small><?php echo e((string) ($_SESSION['rol'] ?? 'Especialista')); ?></small>
                         <strong><?php echo e((string) ($_SESSION['nombre'] ?? 'Usuario')); ?></strong>
                     </span>
                     <i class="fas fa-chevron-down" aria-hidden="true" style="font-size:.65rem;opacity:.75"></i>

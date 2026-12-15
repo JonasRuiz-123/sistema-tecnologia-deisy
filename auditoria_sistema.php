@@ -5,7 +5,7 @@ require_once __DIR__ . '/config/database.php';
 require_login();
 
 if (!is_jefe()) {
-    abort(403, 'Solo el Jefe puede consultar la auditoría del sistema.');
+    abort(403, 'Solo Gerente o Coordinador puede consultar la auditoría del sistema.');
 }
 
 $db = (new Database())->getConnection();
@@ -574,7 +574,7 @@ try {
                 <button type="button" class="f-user-menu__btn" aria-haspopup="true" aria-expanded="false">
                     <span class="f-avatar" aria-hidden="true"><?php echo e(mb_strtoupper(mb_substr($nombre_usuario, 0, 1, 'UTF-8'), 'UTF-8')); ?></span>
                     <span class="f-user-menu__name">
-                        <small>Jefe</small>
+                        <small><?php echo e((string) ($user['rol'] ?? 'Especialista')); ?></small>
                         <strong><?php echo e($nombre_usuario); ?></strong>
                     </span>
                     <i class="fas fa-chevron-down" aria-hidden="true" style="font-size:.65rem;opacity:.75"></i>
