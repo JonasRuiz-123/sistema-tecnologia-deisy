@@ -271,8 +271,8 @@ if (count($duplicados) > 0) {
 $user_name = (string) ($_SESSION['nombre'] ?? 'Especialista');
 $user_rol = (string) ($_SESSION['rol'] ?? '');
 
-if (stripos($user_rol, 'coordin') !== false || stripos($user_rol, 'gerente') !== false || stripos($user_rol, 'jefe') !== false) {
-    $usuario_titulo = 'JEFE / GERENTE OFICINA DE TECNOLOGÍA DE LA INFORMACIÓN Y LA COMUNICACIÓN';
+if (stripos($user_rol, 'coordin') !== false || stripos($user_rol, 'gerente') !== false) {
+    $usuario_titulo = 'GERENTE / COORDINADOR OFICINA DE TECNOLOGÍA DE LA INFORMACIÓN Y LA COMUNICACIÓN';
 } else {
     $usuario_titulo = $user_rol;
 }

@@ -229,7 +229,7 @@ Los roles principales son:
 - Se guarda IP, tipo de movimiento y descripción.
 
 #### Consultar auditoría
-- Página: `auditoria_sistema.php` (requiere permisos de jefe/administrador).
+- Página: `auditoria_sistema.php` (requiere permisos de Gerente/Coordinador/Administrador).
 - Filtros: fecha, usuario, tipo de evento.
 
 ### 6.2 Administración de datos
