@@ -29,7 +29,7 @@ if ($es_jefe) {
 $stmt->execute();
 $especialistas = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// Cuentas de solicitantes (solo visibles para el Jefe).
+// Cuentas de solicitantes (solo visibles para la jefatura).
 $solicitantes = [];
 if ($es_jefe) {
     $solicitantes = $db->query(
@@ -39,7 +39,7 @@ if ($es_jefe) {
     )->fetchAll(PDO::FETCH_ASSOC);
 }
 
-// Catalogo de areas de atencion (solo Jefe).
+// Catalogo de areas de atencion (solo jefatura).
 $areas = [];
 if ($es_jefe) {
     try {
@@ -72,7 +72,7 @@ foreach ($especialistas as $e) {
     }
 }
 
-// CONSULTA DE HISTORIAL (Solo para el Jefe)
+// CONSULTA DE HISTORIAL (Solo para la jefatura)
 $historial_asistencia = [];
 if ($es_jefe) {
     $sql_historial = "SELECT h.*, e.especialista, h.fecha_inicio, h.fecha_fin_permiso
