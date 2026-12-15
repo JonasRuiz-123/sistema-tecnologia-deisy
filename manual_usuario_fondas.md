@@ -31,7 +31,8 @@ Los roles principales son:
 - `Solicitante`
 - `Especialista`
 - `Tecnico`
-- `Jefe`
+- `Gerente`
+- `Coordinador` (mismos permisos que Gerente)
 
 ---
 
@@ -183,7 +184,7 @@ Los roles principales son:
 - Muestra accesos a los módulos disponibles:
   - Gestión de Tickets
   - Control de Personal
-  - Estadísticas y Auditoría (solo rol Jefe)
+  - Estadísticas y Auditoría (solo Gerente/Coordinador)
 
 #### Widgets comunes
 - Resumen de tickets asignados
@@ -295,7 +296,8 @@ Agrego rutas y archivos relevantes:
 - `Solicitante`: usuario que abre tickets.
 - `Especialista`: usuario que revisa y acepta tickets, puede tener área específica.
 - `Tecnico`: puede ser asignado a tickets y acepta solicitudes abiertas.
-- `Jefe`: rol con acceso a reportes y auditoría desde el panel de especialista.
+- `Gerente`: rol con acceso a reportes y auditoría desde el panel de especialista.
+- `Coordinador`: mismo nivel de permisos que Gerente (control de personal, reportes y auditoría).
 
 ---
 
@@ -415,7 +417,7 @@ Este checklist sirve para validar que el manual documenta todas las pantallas, b
 
 - [ ] Panel de Especialista (`views/home_especialista.php`)
   - [ ] Widgets: resumen tickets, accesos rápidos
-  - [ ] Permisos: ver estadísticas/ auditoría (según rol Jefe)
+  - [ ] Permisos: ver estadísticas/ auditoría (según rol Gerente/Coordinador)
   - [ ] Captura: `screenshots/home_especialista.png`
 
 - [ ] Listado de tickets (`ver_tickets.php` - vista especialista)
@@ -448,7 +450,7 @@ Este checklist sirve para validar que el manual documenta todas las pantallas, b
   - [ ] Umbral para URGENTE (documentar: 1 hora u otro valor)
   - [ ] Mostrar tiempo transcurrido en la tabla
 
-### Jefe / Administrador
+### Gerente / Coordinador / Administrador
 
 - [ ] Acceso a auditoría (`auditoria_sistema.php`)
   - [ ] Filtros: usuario, fecha, tipo de movimiento

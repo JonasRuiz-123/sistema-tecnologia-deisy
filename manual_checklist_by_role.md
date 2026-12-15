@@ -43,7 +43,7 @@ Este checklist sirve para validar que el manual documenta todas las pantallas, b
 
 - [ ] Panel de Especialista (`views/home_especialista.php`)
   - [ ] Widgets: resumen tickets, accesos rápidos
-  - [ ] Permisos: ver estadísticas/ auditoría (según rol Jefe)
+  - [ ] Permisos: ver estadísticas/ auditoría (según rol Gerente/Coordinador)
   - [ ] Captura: `screenshots/home_especialista.png`
 
 - [ ] Listado de tickets (`ver_tickets.php` - vista especialista)
@@ -80,7 +80,7 @@ Este checklist sirve para validar que el manual documenta todas las pantallas, b
 
 ---
 
-## Jefe / Administrador
+## Gerente / Coordinador / Administrador
 
 - [ ] Acceso a auditoría (`auditoria_sistema.php`)
   - [ ] Filtros: usuario, fecha, tipo de movimiento
