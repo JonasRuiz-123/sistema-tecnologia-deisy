@@ -1,7 +1,7 @@
 <?php
 /**
  * FONDAS - Alta y edición de especialistas.
- * Módulo exclusivo del rol Jefe.
+ * Módulo exclusivo de la jefatura (Gerente o Coordinador).
  */
 
 require_once __DIR__ . '/../includes/bootstrap.php';
@@ -10,7 +10,7 @@ require_once __DIR__ . '/../config/database.php';
 require_login();
 
 if (!is_jefe()) {
-    abort(403, 'Solo el Jefe puede administrar al personal especialista.');
+    abort(403, 'Solo Gerente o Coordinador puede administrar al personal especialista.');
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -26,7 +26,8 @@ $idUsuarioActual = (int) ($usuarioActual['id'] ?? 0);
 $accion = post_value('accion');
 $id = (int) ($_POST['id'] ?? 0);
 
-$rolesValidos = ['Jefe', 'Tecnico'];
+$rolesValidos = ['Gerente', 'Coordinador', 'Tecnico'];
+$rolesJefatura = ['Gerente', 'Coordinador'];
 $estatusValidos = ['Activo', 'Inactivo', 'Pendiente', 'Bloqueado'];
 
 /**
@@ -164,18 +165,22 @@ try {
             throw new RuntimeException('El especialista indicado no existe.');
         }
 
-        if ($id === $idUsuarioActual && ($rol !== 'Jefe' || $estatus !== 'Activo')) {
-            throw new RuntimeException('No puede quitarse a sí mismo el rol de Jefe ni desactivar su propia cuenta.');
+        $esJefaturaActual = in_array($actual['rol'], $rolesJefatura, true);
+        $sigueSiendoJefatura = in_array($rol, $rolesJefatura, true) && $estatus === 'Activo';
+
+        if ($id === $idUsuarioActual && !$sigueSiendoJefatura) {
+            throw new RuntimeException('No puede quitarse a sí mismo el rol de jefatura (Gerente/Coordinador) ni desactivar su propia cuenta.');
         }
 
-        if ($actual['rol'] === 'Jefe' && ($rol !== 'Jefe' || $estatus !== 'Activo')) {
+        if ($esJefaturaActual && !$sigueSiendoJefatura) {
             $check = $db->prepare(
                 "SELECT COUNT(*) FROM especialista
-                 WHERE rol = 'Jefe' AND estatus_cuenta = 'Activo' AND id <> :id"
+                 WHERE rol IN ('Gerente', 'Coordinador')
+                   AND estatus_cuenta = 'Activo' AND id <> :id"
             );
             $check->execute([':id' => $id]);
             if ((int) $check->fetchColumn() === 0) {
-                throw new RuntimeException('Debe existir al menos un Jefe activo en el sistema.');
+                throw new RuntimeException('Debe existir al menos una jefatura activa (Gerente o Coordinador) en el sistema.');
             }
         }
     } else {
